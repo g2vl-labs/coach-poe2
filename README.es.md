@@ -4,12 +4,12 @@
 
 [English](README.md) · **Español**
 
-[![Última versión](https://img.shields.io/github/v/release/gastongv/coach-poe2?label=versi%C3%B3n)](https://github.com/gastongv/coach-poe2/releases/latest)
-[![Pruebas](https://github.com/gastongv/coach-poe2/actions/workflows/ci.yml/badge.svg)](https://github.com/gastongv/coach-poe2/actions/workflows/ci.yml)
+[![Última versión](https://img.shields.io/github/v/release/g2vl-labs/coach-poe2?label=versi%C3%B3n)](https://github.com/g2vl-labs/coach-poe2/releases/latest)
+[![Pruebas](https://github.com/g2vl-labs/coach-poe2/actions/workflows/ci.yml/badge.svg)](https://github.com/g2vl-labs/coach-poe2/actions/workflows/ci.yml)
 
 Coach PoE2 es una ventana que aparece sobre Path of Exile 2. Copiás un objeto con **Ctrl+C** y te dice si conviene ponértelo, comparándolo con tu personaje. Los cálculos los hace Path of Building 2 en tu PC.
 
-**[Descargar para Windows](https://github.com/gastongv/coach-poe2/releases/latest)** · [Cambios de cada versión](CHANGELOG.md) · [Informar un problema](https://github.com/gastongv/coach-poe2/issues)
+**[Descargar para Windows](https://github.com/g2vl-labs/coach-poe2/releases/latest)** · [Cambios de cada versión](CHANGELOG.md) · [Informar un problema](https://github.com/g2vl-labs/coach-poe2/issues)
 
 ![Comparación de un anillo y aviso al subir de nivel](docs/coach.es.png)
 
@@ -29,7 +29,7 @@ Si usás Exiled Exchange 2, también funciona con su tecla de precios: ves los p
 
 Necesitás Windows 10 u 11, [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/releases) instalado y el juego en inglés, en pantalla completa en ventana.
 
-1. Descargá `CoachPoE2-Setup-<versión>.exe` de la [última versión](https://github.com/gastongv/coach-poe2/releases/latest).
+1. Descargá `CoachPoE2-Setup-<versión>.exe` de la [última versión](https://github.com/g2vl-labs/coach-poe2/releases/latest).
 2. Abrilo y seguí los pasos. No pide permisos de administrador.
 3. Abrí **Coach PoE2** desde el menú Inicio.
 
@@ -58,7 +58,7 @@ Es opcional. Si tenés instalado uno de estos programas con tu sesión iniciada,
 | Claude | [Claude Code](https://code.claude.com/docs) |
 | Codex (experimental) | [Codex CLI](https://developers.openai.com/codex/cli) |
 
-La conexión con Codex todavía no se probó con una cuenta activa. Si la usás, [contanos cómo te fue](https://github.com/gastongv/coach-poe2/issues).
+La conexión con Codex todavía no se probó con una cuenta activa. Si la usás, [contanos cómo te fue](https://github.com/g2vl-labs/coach-poe2/issues).
 
 Si tenés los dos, elegís cuál usar en los ajustes. No usa claves de API ni te pide contraseñas, y cada consulta cuenta para el límite de tu plan. Sin asistente siguen funcionando la comparación de objetos, las pasivas y el mercado.
 
@@ -90,7 +90,7 @@ Por eso no puede leer tu personaje automáticamente: hay que actualizarlo a mano
 
 - Los resultados son estimaciones de Path of Building. En armaduras con runas el cálculo es aproximado.
 - No avisa si un objeto te deja sin atributos para usar una gema; sí muestra cuántos perdés.
-- Se probó sobre todo con un Monk / Martial Artist. Si algo no cierra con tu clase, [abrí un issue](https://github.com/gastongv/coach-poe2/issues).
+- Se probó sobre todo con un Monk / Martial Artist. Si algo no cierra con tu clase, [abrí un issue](https://github.com/g2vl-labs/coach-poe2/issues).
 
 ## Si algo falla
 
@@ -106,7 +106,7 @@ Si sigue fallando, abrí un issue y pegá las últimas líneas de `coach.log`. A
 Hace falta Python 3.11 o posterior.
 
 ```powershell
-git clone https://github.com/gastongv/coach-poe2.git
+git clone https://github.com/g2vl-labs/coach-poe2.git
 cd coach-poe2
 py -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"

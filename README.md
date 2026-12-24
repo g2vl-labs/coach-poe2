@@ -4,12 +4,12 @@
 
 **English** · [Español](README.es.md)
 
-[![Latest version](https://img.shields.io/github/v/release/gastongv/coach-poe2?label=version)](https://github.com/gastongv/coach-poe2/releases/latest)
-[![Tests](https://github.com/gastongv/coach-poe2/actions/workflows/ci.yml/badge.svg)](https://github.com/gastongv/coach-poe2/actions/workflows/ci.yml)
+[![Latest version](https://img.shields.io/github/v/release/g2vl-labs/coach-poe2?label=version)](https://github.com/g2vl-labs/coach-poe2/releases/latest)
+[![Tests](https://github.com/g2vl-labs/coach-poe2/actions/workflows/ci.yml/badge.svg)](https://github.com/g2vl-labs/coach-poe2/actions/workflows/ci.yml)
 
 Coach PoE2 is a small window that sits on top of Path of Exile 2. Copy an item with **Ctrl+C** and it tells you whether to equip it, compared with your own character. Path of Building 2 does the calculations on your PC.
 
-**[Download for Windows](https://github.com/gastongv/coach-poe2/releases/latest)** · [Changelog](CHANGELOG.md) · [Report a problem](https://github.com/gastongv/coach-poe2/issues)
+**[Download for Windows](https://github.com/g2vl-labs/coach-poe2/releases/latest)** · [Changelog](CHANGELOG.md) · [Report a problem](https://github.com/g2vl-labs/coach-poe2/issues)
 
 ![A ring compared with the one equipped, and the card shown on level up](docs/coach.png)
 
@@ -29,7 +29,7 @@ It also works with the price key of Exiled Exchange 2: you see prices in its pan
 
 You need Windows 10 or 11, [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/releases) installed, and the game in English and in windowed fullscreen.
 
-1. Download `CoachPoE2-Setup-<version>.exe` from the [latest release](https://github.com/gastongv/coach-poe2/releases/latest).
+1. Download `CoachPoE2-Setup-<version>.exe` from the [latest release](https://github.com/g2vl-labs/coach-poe2/releases/latest).
 2. Open it and follow the steps. It does not ask for administrator rights.
 3. Open **Coach PoE2** from the Start menu.
 
@@ -58,7 +58,7 @@ It is optional. If one of these programs is installed and signed in, the coach f
 | Claude | [Claude Code](https://code.claude.com/docs) |
 | Codex (experimental) | [Codex CLI](https://developers.openai.com/codex/cli) |
 
-Codex has not been tested with an active account yet. If you use it, [tell us how it went](https://github.com/gastongv/coach-poe2/issues).
+Codex has not been tested with an active account yet. If you use it, [tell us how it went](https://github.com/g2vl-labs/coach-poe2/issues).
 
 If you have both, you can choose one in the settings. The coach never uses API keys or asks for passwords, and each question counts towards your plan's limits. Without an assistant, item comparisons, passives and the trade search still work.
 
@@ -90,7 +90,7 @@ That is why it cannot read your character by itself: you have to update it by ha
 
 - Results are Path of Building estimates. For body armours with runes they are approximate.
 - It does not warn you if an item leaves you without the attributes for a gem, but it shows how many you lose.
-- It has been tested mostly with a Monk / Martial Artist. If something looks wrong for your class, [open an issue](https://github.com/gastongv/coach-poe2/issues).
+- It has been tested mostly with a Monk / Martial Artist. If something looks wrong for your class, [open an issue](https://github.com/g2vl-labs/coach-poe2/issues).
 
 ## If something fails
 
@@ -106,7 +106,7 @@ If it still fails, open an issue with the last lines of `coach.log`. Remove any 
 You need Python 3.11 or later.
 
 ```powershell
-git clone https://github.com/gastongv/coach-poe2.git
+git clone https://github.com/g2vl-labs/coach-poe2.git
 cd coach-poe2
 py -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"

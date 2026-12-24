@@ -6,7 +6,7 @@ You can write issues and pull requests in English or Spanish.
 
 ## Report a problem or suggest something
 
-[Open an issue](https://github.com/gastongv/coach-poe2/issues). For a problem, include your version, your class and the last lines of `coach.log`, without personal data.
+[Open an issue](https://github.com/g2vl-labs/coach-poe2/issues). For a problem, include your version, your class and the last lines of `coach.log`, without personal data.
 
 ## Send a change
 
