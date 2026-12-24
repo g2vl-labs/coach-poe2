@@ -22,7 +22,8 @@ class Actions:
     close: Callable[[], None]
     moved: Callable[[], None]
     ask: Callable[[], None]
-    buttons: Sequence[Button]  # the fixed row at the bottom
+    language: Callable[[str], None]  # the player picked one
+    buttons: Callable[[], Sequence[Button]]  # the fixed row at the bottom, in the language in use
 
 
 class OverlayWindow:
@@ -78,15 +79,27 @@ class OverlayWindow:
         self.row.pack(fill="x", padx=8)
         self.toolbar = tk.Frame(body, bg=BACKGROUND)
         self.toolbar.pack(fill="x", padx=8, pady=(6, 2))
-        for label, command in self.actions.buttons:
-            self._button(self.toolbar, label, command).pack(side="left", padx=2)
         ask = tk.Frame(body, bg=BACKGROUND)
         ask.pack(fill="x", padx=10, pady=(4, 8))
         self.entry = tk.Entry(ask, bg=PANEL, fg=TEXT, insertbackground=TEXT, relief="flat", font=("Segoe UI", 11))
         self.entry.pack(side="left", fill="x", expand=True, ipady=4)
         self.entry.bind("<Return>", lambda _: self.actions.ask())
         self.entry.bind("<Button-1>", lambda _: self.entry.focus_force())
-        self._button(ask, strings.BUTTON_ASK, self.actions.ask).pack(side="left", padx=(4, 0))
+        self.ask_button = self._button(ask, strings.BUTTON_ASK, self.actions.ask)
+        self.ask_button.pack(side="left", padx=(4, 0))
+        self.translate()
+
+    def translate(self) -> None:
+        """Write the fixed buttons in the language in use."""
+        self.ask_button.config(text=strings.BUTTON_ASK)
+        for child in self.toolbar.winfo_children():
+            child.destroy()
+        for label, command in self.actions.buttons():
+            self._button(self.toolbar, label, command).pack(side="left", padx=2)
+        for code in reversed(strings.LANGUAGES):
+            choice = self._button(self.toolbar, code.upper(), lambda code=code: self.actions.language(code), BACKGROUND)
+            choice.config(fg=GOLD if code == strings.language() else GREY, font=("Segoe UI", 9, "bold"), padx=4)
+            choice.pack(side="right")
 
     def _button(self, parent: tk.Misc, label: str, command: Callable[[], None], colour: str = _BUTTON) -> tk.Label:
         button = tk.Label(parent, text=label, bg=colour, fg=TEXT, font=("Segoe UI", 10), padx=9, pady=4, cursor="hand2")

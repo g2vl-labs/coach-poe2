@@ -61,16 +61,16 @@ def rejected(builds: BuildStore, bad: str, reason: str) -> None:
 def test_a_truncated_code_is_rejected(builds, kept):
     whole = code(BUILD_XML.replace('level="40"', 'level="90"')).rstrip("=")
     cut = whole[: kept if kept < 0 else int(len(whole) * kept)]
-    rejected(builds, cut, "incompleto")
+    rejected(builds, cut, "incomplete")
 
 
 def test_an_oversize_code_is_rejected(builds):
     # The start alone already has a level, a class and a tree: cut at the limit it would look usable
     huge = BUILD_XML.replace('level="40"', 'level="90"').replace("</PathOfBuilding2>", " " * 8_000_000)
-    rejected(builds, code(huge + "</PathOfBuilding2>"), "demasiado grande")
+    rejected(builds, code(huge + "</PathOfBuilding2>"), "too big")
 
 
 def test_an_unclosed_document_is_rejected(builds):
     unclosed = BUILD_XML.replace('level="40"', 'level="90"').replace("</PathOfBuilding2>", "")
     raw = base64.urlsafe_b64encode(zlib.compress((unclosed + " " * 2000 + secrets.token_hex(400)).encode()))
-    rejected(builds, raw.decode(), "incompleto")
+    rejected(builds, raw.decode(), "incomplete")

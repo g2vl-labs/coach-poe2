@@ -33,9 +33,9 @@ def test_prompt_carries_the_context():
         zone_level="",
         events=[f"event {n}" for n in range(10)],
     )
-    assert "CHARACTER" in prompt and "Nivel real 12, 2 puntos" in prompt
-    assert "Big Node (2 puntos: daño +5%, aguante -1%)" in prompt
-    assert "NOTAS\nninguna" in prompt and "ZONA: ? nivel ?" in prompt
+    assert "CHARACTER" in prompt and "Actual level 12, 2 points" in prompt
+    assert "Big Node (2 points: damage +5%, toughness -1%)" in prompt
+    assert "NOTES\nnone" in prompt and "ZONE: ? level ?" in prompt
     assert "event 2" in prompt and "event 1;" not in prompt
     assert "q" * 600 in prompt and "q" * 601 not in prompt
     assert "i" * 3000 in prompt and "i" * 3001 not in prompt

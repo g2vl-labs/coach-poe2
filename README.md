@@ -1,119 +1,125 @@
-![Coach PoE2: copiá un objeto en Path of Exile 2 y mirá al instante si le sirve a tu personaje](assets/banner.png)
+![Coach PoE2: copy an item in Path of Exile 2 and see at once if it suits your character](assets/banner.png)
 
 # Coach PoE2
 
-[![Última versión](https://img.shields.io/github/v/release/gastongv/coach-poe2?label=versi%C3%B3n)](https://github.com/gastongv/coach-poe2/releases/latest)
-[![Pruebas](https://github.com/gastongv/coach-poe2/actions/workflows/ci.yml/badge.svg)](https://github.com/gastongv/coach-poe2/actions/workflows/ci.yml)
+**English** · [Español](README.es.md)
 
-Coach PoE2 es una ventana que aparece sobre Path of Exile 2. Copiás un objeto con **Ctrl+C** y te dice si conviene ponértelo, comparándolo con tu personaje. Los cálculos los hace Path of Building 2 en tu PC.
+[![Latest version](https://img.shields.io/github/v/release/gastongv/coach-poe2?label=version)](https://github.com/gastongv/coach-poe2/releases/latest)
+[![Tests](https://github.com/gastongv/coach-poe2/actions/workflows/ci.yml/badge.svg)](https://github.com/gastongv/coach-poe2/actions/workflows/ci.yml)
 
-**[Descargar para Windows](https://github.com/gastongv/coach-poe2/releases/latest)** · [Cambios de cada versión](CHANGELOG.md) · [Informar un problema](https://github.com/gastongv/coach-poe2/issues)
+Coach PoE2 is a small window that sits on top of Path of Exile 2. Copy an item with **Ctrl+C** and it tells you whether to equip it, compared with your own character. Path of Building 2 does the calculations on your PC.
 
-![Comparación de un anillo y aviso al subir de nivel](docs/coach.png)
+**[Download for Windows](https://github.com/gastongv/coach-poe2/releases/latest)** · [Changelog](CHANGELOG.md) · [Report a problem](https://github.com/gastongv/coach-poe2/issues)
 
-## Qué hace
+![A ring compared with the one equipped, and the card shown on level up](docs/coach.png)
 
-| Cuando | El coach te muestra |
+## What it does
+
+| When | The coach shows you |
 |---|---|
-| Copiás un objeto con Ctrl+C | **Ponételo**, **Depende** o **No te lo pongas**, y cuánto cambian daño, aguante, vida y resistencias |
-| Subís de nivel | La mejor pasiva cercana de daño y la mejor de defensa |
-| Tocás **Precio** | El mercado oficial en tu navegador, filtrado por objetos parecidos |
-| Hacés una pregunta | Una respuesta del asistente, que ve tu equipo, gemas, pasivas y notas |
-| Morís dos veces en la misma zona | Un consejo del asistente sobre qué ajustar |
+| You copy an item with Ctrl+C | **Equip it**, **It depends** or **Don't equip it**, and how your damage, toughness, life and resistances change |
+| You level up | The best nearby passive for damage and the best one for defence |
+| You click **Price** | The official trade site in your browser, filtered for similar items |
+| You ask a question | An answer from the assistant, which sees your gear, gems, passives and notes |
+| You die twice in the same zone | A tip from the assistant on what to change |
 
-Si usás Exiled Exchange 2, también funciona con su tecla de precios: ves los precios en su panel y el consejo del coach al lado.
+It also works with the price key of Exiled Exchange 2: you see prices in its panel and the coach's advice next to it.
 
-## Instalación
+## Installation
 
-Necesitás Windows 10 u 11, [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/releases) instalado y el juego en inglés, en pantalla completa en ventana.
+You need Windows 10 or 11, [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/releases) installed, and the game in English and in windowed fullscreen.
 
-1. Descargá `CoachPoE2-Setup-<versión>.exe` de la [última versión](https://github.com/gastongv/coach-poe2/releases/latest).
-2. Abrilo y seguí los pasos. No pide permisos de administrador.
-3. Abrí **Coach PoE2** desde el menú Inicio.
+1. Download `CoachPoE2-Setup-<version>.exe` from the [latest release](https://github.com/gastongv/coach-poe2/releases/latest).
+2. Open it and follow the steps. It does not ask for administrator rights.
+3. Open **Coach PoE2** from the Start menu.
 
-El instalador no tiene firma digital, así que Windows puede avisar que el editor es desconocido. Cada versión trae un archivo `.sha256` para comprobar la descarga con `Get-FileHash`, y se compila en GitHub a partir de este código.
+The installer is not digitally signed, so Windows may warn about an unknown publisher. Each release includes a `.sha256` file to check the download with `Get-FileHash`, and is built on GitHub from this code.
 
-Para actualizar, instalá la versión nueva encima: se conservan tu personaje y tus ajustes.
+To update, install the new version over the old one. Your character and settings are kept.
 
-## Primeros pasos
+## First steps
 
-**Cargá tu personaje.** Exportá el código desde Path of Building 2, o importá el personaje en [solvedexile](https://app.solvedexile.com/poe2) y tocá **Builds → Copy build code**. Después tocá **Actualizar** en el coach.
+**Load your character.** Export the code from Path of Building 2, or import your character at [solvedexile](https://app.solvedexile.com/poe2) and click **Builds → Copy build code**. Then click **Update** in the coach.
 
-Repetilo cuando cambies pasivas o gemas. Si solo cambiaste una pieza de equipo, alcanza con copiarla y tocar **Me lo puse**.
+Do it again when you change passives or gems. If you only changed one piece of gear, copy it and click **I equipped it**.
 
-**Movelo a donde te quede cómodo.** Mantené **Alt** y arrastralo desde cualquier parte. La **✕** lo guarda junto al reloj; para cerrarlo, clic derecho en el ícono y **Salir**. Se esconde solo cuando salís del juego.
+**Put it where you like.** Hold **Alt** and drag it from anywhere. The **✕** sends it to the icon next to the clock; to close it, right-click the icon and choose **Quit**. It hides by itself when you leave the game.
 
-**Contale cómo jugás.** En `notes.md` podés escribir tu estilo y lo que no querés que te recomiende. El asistente lo lee en cada consulta.
+**Choose your language.** Click **EN** or **ES** at the bottom right of the window to switch between English and Spanish. The coach remembers it.
 
-## El asistente
+**Tell it how you play.** Write your playstyle in `notes.md`, along with anything you don't want recommended. The assistant reads it every time.
 
-Es opcional. Si tenés instalado uno de estos programas con tu sesión iniciada, el coach lo detecta y lo usa con tu propia suscripción:
+## The assistant
 
-| Asistente | Programa |
+It is optional. If one of these programs is installed and signed in, the coach finds it and uses it with your own subscription:
+
+| Assistant | Program |
 |---|---|
 | Claude | [Claude Code](https://code.claude.com/docs) |
 | Codex (experimental) | [Codex CLI](https://developers.openai.com/codex/cli) |
 
-La conexión con Codex todavía no se probó con una cuenta activa. Si la usás, [contanos cómo te fue](https://github.com/gastongv/coach-poe2/issues).
+Codex has not been tested with an active account yet. If you use it, [tell us how it went](https://github.com/gastongv/coach-poe2/issues).
 
-Si tenés los dos, elegís cuál usar en los ajustes. No usa claves de API ni te pide contraseñas, y cada consulta cuenta para el límite de tu plan. Sin asistente siguen funcionando la comparación de objetos, las pasivas y el mercado.
+If you have both, you can choose one in the settings. The coach never uses API keys or asks for passwords, and each question counts towards your plan's limits. Without an assistant, item comparisons, passives and the trade search still work.
 
-## Ajustes y privacidad
+## Settings and privacy
 
-Todo se guarda en `%APPDATA%\CoachPoE2`:
+Everything is stored in `%APPDATA%\CoachPoE2`:
 
-| Archivo | Contenido |
+| File | Contents |
 |---|---|
-| `settings.json` | Asistente (`auto`, `claude`, `codex` u `off`), liga, personaje y rutas |
-| `notes.md` | Tus notas sobre cómo jugás |
-| `build/actual.xml` | Tu personaje |
-| `coach.log` | Registro para revisar si algo falla |
+| `settings.json` | Language (`en` or `es`), assistant (`auto`, `claude`, `codex` or `off`), league, character and paths |
+| `notes.md` | Your notes about how you play |
+| `build/actual.xml` | Your character |
+| `coach.log` | A log to check if something fails |
 
-El coach no tiene servidor ni recopila datos. Cuando interviene el asistente, tu personaje, tus notas y el objeto copiado se envían a su proveedor (Anthropic u OpenAI). Con `"assistant": "off"` no se envía nada.
+The coach has no server and collects no data. When the assistant is used, your character, your notes and the copied item are sent to its provider (Anthropic or OpenAI). With `"assistant": "off"` nothing is sent.
 
-## Reglas de Path of Exile 2
+## Path of Exile 2 rules
 
-El coach sigue la [política de GGG para herramientas de terceros](https://www.pathofexile.com/developer/docs), pero GGG no lo revisó ni lo aprobó. Usalo bajo tu criterio.
+The coach follows [GGG's policy for third-party tools](https://www.pathofexile.com/developer/docs), but GGG has not reviewed or approved it. Use it at your own discretion.
 
-- Lee el registro `Client.txt` y lo que copiás dentro del juego, una vez por cada copia.
-- No accede a la memoria ni modifica archivos del juego.
-- No aprieta teclas ni automatiza acciones.
-- No consulta la API interna del mercado. **Precio** solo abre la página oficial.
+- It reads the `Client.txt` log and what you copy in the game, once per copy.
+- It does not access the game's memory or modify its files.
+- It does not press keys or automate actions.
+- It does not query the trade site's internal API. **Price** only opens the official page.
 
-Por eso no puede leer tu personaje automáticamente: hay que actualizarlo a mano.
+That is why it cannot read your character by itself: you have to update it by hand.
 
-## Límites
+## Limitations
 
-- Los resultados son estimaciones de Path of Building. En armaduras con runas el cálculo es aproximado.
-- No avisa si un objeto te deja sin atributos para usar una gema; sí muestra cuántos perdés.
-- Se probó sobre todo con un Monk / Martial Artist. Si algo no cierra con tu clase, [abrí un issue](https://github.com/gastongv/coach-poe2/issues).
+- Results are Path of Building estimates. For body armours with runes they are approximate.
+- It does not warn you if an item leaves you without the attributes for a gem, but it shows how many you lose.
+- It has been tested mostly with a Monk / Martial Artist. If something looks wrong for your class, [open an issue](https://github.com/gastongv/coach-poe2/issues).
 
-## Si algo falla
+## If something fails
 
-- **No aparece:** el juego tiene que estar en pantalla completa en ventana. Probá con un clic en el ícono junto al reloj.
-- **No avisa niveles ni muertes:** revisá `character` y `game_log` en `settings.json`. Las barras de las rutas van dobles: `"D:\\Juegos\\..."`.
-- **Sigue el nivel o las muertes de otro:** pudo detectar a alguien de tu grupo; poné tu personaje en `character` y volvé a abrirlo.
-- **El asistente no responde:** abrí su programa en una terminal y comprobá que tu sesión siga activa.
+- **It doesn't show up:** the game has to be in windowed fullscreen. Try clicking the icon next to the clock.
+- **It misses level-ups or deaths:** check `character` and `game_log` in `settings.json`. Paths need double backslashes: `"D:\\Games\\..."`.
+- **It follows someone else's level or deaths:** it may have picked up a member of your party. Set your character's name in `character`.
+- **The assistant doesn't answer:** open its program in a terminal and check that you are still signed in.
 
-Si sigue fallando, abrí un issue y pegá las últimas líneas de `coach.log`. Antes de publicarlas, sacá los datos personales que veas.
+If it still fails, open an issue with the last lines of `coach.log`. Remove any personal data before posting them.
 
-## Desarrollo
+## Development
 
-Hace falta Python 3.11 o posterior.
+You need Python 3.11 or later.
 
 ```powershell
 git clone https://github.com/gastongv/coach-poe2.git
 cd coach-poe2
 py -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
-.venv\Scripts\python -m coach_poe2     # abrir
-.venv\Scripts\python -m pytest         # pruebas
-.\packaging\build.ps1                  # generar el instalador (usa Inno Setup 6)
+.venv\Scripts\python -m coach_poe2     # open it
+.venv\Scripts\python -m pytest         # run the tests
+.\packaging\build.ps1                  # build the installer (needs Inno Setup 6)
 ```
 
-## Créditos
+The texts are in `src/coach_poe2/strings`, with one file per language.
 
-- [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2), que hace todos los cálculos.
-- [Path of Assistant](https://github.com/ariftahab/path-of-assistant) (MIT), de donde sale la conexión con Path of Building. Su licencia está incluida en el código.
+## Credits
+
+- [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2), which does all the calculations.
+- [Path of Assistant](https://github.com/ariftahab/path-of-assistant) (MIT), the source of the connection with Path of Building. Its license is included with the code.
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

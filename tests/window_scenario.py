@@ -112,7 +112,7 @@ def main(build: Path, scratch: Path) -> None:
     )  # fmt: skip
     desktop.copy(ring)
     wait(lambda: title() in phrases)
-    assert "En lugar de" in body()
+    assert "Instead of" in body()
     shot("verdict")
 
     coach.open_price()
@@ -144,9 +144,9 @@ def main(build: Path, scratch: Path) -> None:
     desktop.copy(ring)
     wait(lambda: "Test Loop" in body())
     coach.ask_why()
-    wait(lambda: body() == "respuesta de prueba", 60)
-    assert ui.credit["text"] == "respondió Prueba"
-    assert "PERSONAJE" in assistant.prompts[-1] and "Test Loop" in assistant.prompts[-1]
+    wait(lambda: body() == "test answer", 60)
+    assert ui.credit["text"] == "answered by Fake"
+    assert "CHARACTER" in assistant.prompts[-1] and "Test Loop" in assistant.prompts[-1]
     shot("answer")
 
     append('2026/01/01 1 [DEBUG Client 1] Generating level 66 area "MapTest" with seed 1')
@@ -164,7 +164,7 @@ def main(build: Path, scratch: Path) -> None:
 
     append(line.format(f"TestMonk (Martial Artist) is now level {level + 1}"))
     wait(lambda: coach.level == level + 1 and title() == strings.LEVEL_UP_TITLE.format(level=level + 1), 5)
-    assert "Fake Notable" in body() and f"nivel {level + 1}" in ui.header["text"]
+    assert "Fake Notable" in body() and f"level {level + 1}" in ui.header["text"]
 
     desktop.copy("anything")
     coach.update_build()
@@ -210,7 +210,7 @@ def main(build: Path, scratch: Path) -> None:
     coach.quit()
     assert not win32gui.FindWindow(app.tray_class(), None)
     assert store.load().window_position == position
-    assert "cerrado por el usuario" in store.log_path.read_text(encoding="utf-8")
+    assert "closed by the player" in store.log_path.read_text(encoding="utf-8")
     pob_engine.shutdown()
     print("scenario ok")
 

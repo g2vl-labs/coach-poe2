@@ -53,7 +53,7 @@ def test_an_upgrade_is_yes(build):
     assert verdict.rating is Rating.NO  # "Ring1" changes nothing
     best = compare(build, item("Rings"), Ring_2={"CombinedDPS": 1200})[0]
     assert best.rating is Rating.YES
-    assert best.detail[0] == "Palm Test +20%   Aguante +0%"
+    assert best.detail[0] == "Palm Test +20%   Toughness +0%"
 
 
 def test_no_gain_is_no(build):
@@ -65,21 +65,21 @@ def test_losing_resistance_is_depends(build):
     verdict = compare(build, item("Rings", "+20 to Intelligence"), **changes)[0]
     assert verdict.rating is Rating.DEPENDS
     assert verdict.replaced == "Old Loop"
-    assert verdict.detail[0] == "En lugar de Old Loop"
-    assert "Fuego baja a 60" in verdict.detail
-    assert "Vida 900 → 950" in verdict.detail
+    assert verdict.detail[0] == "Instead of Old Loop"
+    assert "Fire drops to 60" in verdict.detail
+    assert "Life 900 → 950" in verdict.detail
 
 
 def test_lost_attributes_are_reported(build):
     verdict = compare(build, item("Rings", "+5 to Intelligence"), **{"Ring 1": {"CombinedDPS": 1200}})[0]
-    assert strings.DETAIL_LOSES_ATTRIBUTE.format(amount=15, attribute="Inteligencia") in verdict.detail
+    assert strings.DETAIL_LOSES_ATTRIBUTE.format(amount=15, attribute="Intelligence") in verdict.detail
 
 
 def test_too_high_level_is_kept_for_later(build):
     changes = {"Ring 1": {"CombinedDPS": 1200}}
     verdict = compare(build, item("Rings", level=60), **changes)[0]
     assert verdict.rating is Rating.KEEP
-    assert "Pide nivel 60: todavía no" in verdict.detail
+    assert "Requires level 60: not yet" in verdict.detail
     assert compare(build, item("Rings", level=60), level=61, **changes)[0].rating is Rating.YES
 
 
@@ -105,7 +105,7 @@ def test_talisman_is_judged_with_the_second_set_skill(build):
     [verdict] = compare(build, item("Talismans", name="Stronger Fang"))
     assert verdict.slot == build_xml.SWAP_WEAPON_SLOT
     assert verdict.rating is Rating.YES
-    assert verdict.detail == ["En lugar de Old Fang", "Bite Test +50%"]
+    assert verdict.detail == ["Instead of Old Fang", "Bite Test +50%"]
 
 
 def test_equip_keeps_the_previous_build(build):
@@ -121,6 +121,6 @@ def test_equip_keeps_the_previous_build(build):
 
 def test_summary(build):
     summary = Analyzer(build, FakeCalculator()).summary()
-    assert "Nivel 40" in summary and "habilidad principal Palm Test, coste 12" in summary
+    assert "Level 40" in summary and "main skill Palm Test, cost 12" in summary
     assert "- Ring 1: Old Loop (Iron Ring): +20 to Intelligence" in summary
-    assert "- Palm Test nivel 9: Support One" in summary
+    assert "- Palm Test level 9: Support One" in summary

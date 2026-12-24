@@ -93,7 +93,7 @@ def test_equip_and_import(analyzer, builds):
 
 def test_summary(analyzer):
     summary = analyzer.summary()
-    assert "EQUIPO:" in summary and "GEMAS" in summary and "DPS" in summary
+    assert "GEAR:" in summary and "GEMS" in summary and "DPS" in summary
 
 
 def test_market_with_the_real_filter_list():

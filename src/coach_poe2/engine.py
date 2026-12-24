@@ -14,12 +14,9 @@ Stats = dict[str, float]
 
 # Any equippable item will do: comparing one is the way to get the stats of the build as it is
 _PROBE_ITEM = "Item Class: Rings\nRarity: Normal\nIron Ring\n--------\nItem Level: 10\n"
-_RESISTS = (
-    ("FireResist", strings.RESIST_FIRE),
-    ("ColdResist", strings.RESIST_COLD),
-    ("LightningResist", strings.RESIST_LIGHTNING),
-)
-_ATTRIBUTES = (("Intelligence", strings.ATTRIBUTE_INTELLIGENCE), ("Strength", strings.ATTRIBUTE_STRENGTH))
+# Statistic in Path of Building -> name of its text
+_RESISTS = (("FireResist", "RESIST_FIRE"), ("ColdResist", "RESIST_COLD"), ("LightningResist", "RESIST_LIGHTNING"))
+_ATTRIBUTES = (("Intelligence", "ATTRIBUTE_INTELLIGENCE"), ("Strength", "ATTRIBUTE_STRENGTH"))
 _MAX_RESIST = 75
 
 
@@ -37,16 +34,16 @@ class Calculator(Protocol):
 class Rating(enum.Enum):
     """Declared from best to worst: results are listed in this order."""
 
-    YES = strings.PHRASE_YES
-    KEEP = strings.PHRASE_KEEP
-    DEPENDS = strings.PHRASE_DEPENDS
-    UNSURE = strings.PHRASE_UNSURE
-    EQUIPPED = strings.PHRASE_EQUIPPED
-    NO = strings.PHRASE_NO
+    YES = enum.auto()
+    KEEP = enum.auto()
+    DEPENDS = enum.auto()
+    UNSURE = enum.auto()
+    EQUIPPED = enum.auto()
+    NO = enum.auto()
 
     @property
     def phrase(self) -> str:
-        return self.value
+        return getattr(strings, f"PHRASE_{self.name}")
 
 
 _RATING_ORDER = list(Rating)
@@ -178,7 +175,9 @@ class Analyzer:
             breaks = False
             for key, resist in _RESISTS:
                 if round(value(after, key)) < min(_MAX_RESIST, round(value(before, key))):
-                    detail.append(strings.DETAIL_RESIST_DROPS.format(name=resist, value=value(after, key)))
+                    detail.append(
+                        strings.DETAIL_RESIST_DROPS.format(name=getattr(strings, resist), value=value(after, key))
+                    )
                     breaks = True
             if round(value(before, "ChaosResist")) != round(value(after, "ChaosResist")):
                 detail.append(
@@ -204,7 +203,7 @@ class Analyzer:
             for attribute, label in _ATTRIBUTES:
                 lost = build_xml.attribute_total(old.mods, attribute) - build_xml.attribute_total(new_lines, attribute)
                 if lost > 0:
-                    detail.append(strings.DETAIL_LOSES_ATTRIBUTE.format(amount=lost, attribute=label))
+                    detail.append(strings.DETAIL_LOSES_ATTRIBUTE.format(amount=lost, attribute=getattr(strings, label)))
         if item_text.item_class(text) == "Body Armours":
             detail.append(strings.DETAIL_BODY_ARMOUR)
 

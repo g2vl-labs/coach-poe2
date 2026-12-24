@@ -38,6 +38,7 @@ class Settings:
     assistant: str = "auto"  # "auto", "claude", "codex" or "off"
     model: str = ""  # empty: the assistant's own default
     league: str = DEFAULT_LEAGUE
+    language: str = strings.DEFAULT_LANGUAGE  # "en" or "es"
     window_position: list[int] | None = None
     auto_day: str = ""
     auto_count: int = 0

@@ -82,7 +82,7 @@ def _market() -> dict[str, Any]:
 
 def _window() -> dict[str, Any]:
     nothing = lambda: None  # noqa: E731
-    overlay = window.OverlayWindow(window.Actions(nothing, nothing, nothing, ()), lambda: False)
+    overlay = window.OverlayWindow(window.Actions(nothing, nothing, nothing, lambda _: None, lambda: ()), lambda: False)
     try:
         overlay.show("test", ["test"])
         overlay.root.withdraw()

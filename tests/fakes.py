@@ -49,7 +49,7 @@ class FakeDesktop(Desktop):
 
 
 class FakeAssistant(Assistant):
-    name = "Prueba"
+    name = "Fake"
 
     def __init__(self, model: str = "") -> None:
         super().__init__(model)
@@ -60,4 +60,4 @@ class FakeAssistant(Assistant):
 
     def _ask(self, program, prompt, timeout):
         self.prompts.append(prompt)
-        return Answer(True, "respuesta de prueba")
+        return Answer(True, "test answer")

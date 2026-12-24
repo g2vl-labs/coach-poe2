@@ -1,34 +1,47 @@
-# Cambios
+# Changelog
 
-Todos los cambios importantes del proyecto se anotan acá.
-El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [SemVer](https://semver.org/lang/es/).
+All notable changes to this project are listed here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [SemVer](https://semver.org/).
+
+## [1.1.0] - 2026-12-24
+
+### Added
+
+- The program is now available in English and Spanish, with a selector in the window (**EN** / **ES**).
+  It changes at once and is remembered (`language` in `settings.json`).
+- README in English, with a Spanish version.
+
+### Changed
+
+- English is now the default language, also after updating from 1.0.0.
+- The assistant answers in the chosen language.
 
 ## [1.0.0] - 2026-12-24
 
-Primera versión con instalador.
+First version with an installer.
 
-### Agregado
+### Added
 
-- Instalador para Windows que no pide administrador, sin necesidad de Python ni Git.
-- Elección del asistente (`assistant` en `settings.json`): `auto`, `claude`, `codex` u `off`.
-  Las respuestas indican qué asistente las dio.
-- Detección del registro del juego y del personaje en el primer arranque.
-- Liga configurable (`league`).
-- `--self-test <build.xml>` para revisar una instalación sin abrir ventanas.
-- Pruebas automáticas y publicación del instalador desde GitHub Actions.
+- Windows installer that needs no administrator rights, Python or Git.
+- Choice of assistant (`assistant` in `settings.json`): `auto`, `claude`, `codex` or `off`.
+  Answers say which assistant gave them.
+- The game log and the character are detected on first start.
+- Configurable league (`league`).
+- `--self-test <build.xml>` to check an installation without opening any window.
+- Automated tests, and installers built with GitHub Actions.
 
-### Cambiado
+### Changed
 
-- Los datos pasan a `%APPDATA%\CoachPoE2` (ajustes, personaje, notas y registro).
-- El botón **Precio** arma la búsqueda con la lista de mods que trae Path of Building 2;
-  ya no hace falta un catálogo aparte.
-- El motor de cálculo de Path of Assistant viene incluido.
-- Al copiar un objeto ya no hace falta que se haya encontrado el registro del juego.
+- Data is now stored in `%APPDATA%\CoachPoE2` (settings, character, notes and log).
+- **Price** builds its search from the mod list that comes with Path of Building 2, so a separate catalogue is no
+  longer needed.
+- The calculation engine from Path of Assistant is included.
+- Copying an item works even if the game log was not found.
 
-### Corregido
+### Fixed
 
-- **Precio** ya funciona con los bastones (*Staves*).
-- Un código de build cortado o dañado ya no reemplaza tu personaje.
-- Las muertes se cuentan por zona también en la campaña.
-- Si `settings.json` no se puede leer, el asistente queda apagado y el archivo no se toca.
-- Al cerrar el coach, o si se cae, se cierran también los procesos que abrió.
+- **Price** works with staves.
+- An incomplete or damaged build code no longer replaces your character.
+- Deaths are counted per zone in the campaign too.
+- If `settings.json` cannot be read, the assistant stays off and the file is left untouched.
+- Closing the coach, or a crash, also closes the processes it started.

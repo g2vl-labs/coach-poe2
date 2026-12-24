@@ -1,4 +1,4 @@
-"""Every text the player reads, and the Spanish prompts sent to the assistant."""
+"""Spanish texts (Rioplatense)."""
 
 # --- Window ------------------------------------------------------------------
 WINDOW_TITLE = "Coach PoE2"

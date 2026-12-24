@@ -31,7 +31,7 @@ class FakeAnalyzer:
 
     def summary(self):
         self.while_preparing()
-        return "PERSONAJE DE PRUEBA"
+        return "TEST CHARACTER"
 
 
 def main(scratch: Path, mode: str) -> None:
@@ -99,7 +99,7 @@ def main(scratch: Path, mode: str) -> None:
         coach.quit()
         assert not coach._alive()
         assert not win32gui.FindWindow(app.tray_class(), None)
-        assert "cerrado por el usuario" in logged()
+        assert "closed by the player" in logged()
 
     if mode == "broken":
         assert strings.SETTINGS_UNREADABLE in body()
@@ -121,6 +121,21 @@ def main(scratch: Path, mode: str) -> None:
     coach.show_item()  # nothing to compare: stays as it is
     assert title() == "Test Jewel" and "IndexError" not in logged()
 
+    # The language selector: at once, for the current item too, and remembered
+    def choose(label: str) -> None:
+        next(w for w in ui.toolbar.winfo_children() if w["text"] == label).event_generate("<Button-1>")
+
+    coach.compare(item("Rings", "+1 to maximum Life"))
+    wait(lambda: title() == "EQUIP IT" and coach.tasks.empty())
+    assert ui.ask_button["text"] == "Ask" and ui.header["text"] == "Coach · level 40"
+    choose("ES")
+    wait(lambda: title() == "PONÉTELO")
+    assert ui.ask_button["text"] == "Preguntar" and ui.header["text"] == "Coach · nivel 40"
+    assert ui.toolbar.winfo_children()[0]["text"] == "¿Qué mejoro?" and store.load().language == "es"
+    choose("EN")
+    wait(lambda: title() == "EQUIP IT")
+    assert store.load().language == "en"
+
     def enter(area: str) -> None:
         coach.handle(ZoneEntered("2", area))  # (zone level, area)
 
@@ -140,7 +155,7 @@ def main(scratch: Path, mode: str) -> None:
     assert coach.deaths == 1
     die(2)
     wait(lambda: len(assistant.prompts) == 1 and not coach.asking)
-    assert "2 muertes" in assistant.prompts[0]
+    assert "died 2 times" in assistant.prompts[0]
     # Each map run starts again
     enter("MapTest")
     die(1)
@@ -152,7 +167,7 @@ def main(scratch: Path, mode: str) -> None:
     store.update(assistant="off")
     asked(strings.ASSISTANT_OFF, 1)
     store.update(assistant="auto")
-    asked("respuesta de prueba", 2)
+    asked("test answer", 2)
     analyzer.while_preparing = lambda: store.update(assistant="off")  # switched off half way
     asked(strings.ASSISTANT_OFF, 2)
     analyzer.while_preparing = lambda: None

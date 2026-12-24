@@ -14,6 +14,7 @@ from pathlib import Path
 
 from . import (
     APP_NAME,
+    __version__,
     build_xml,
     conversation,
     detect,
@@ -87,6 +88,7 @@ class CoachApp:
         self.store = store
         settings = store.load()
         self.settings = settings
+        strings.use(settings.language)
         self.desktop = desktop or Desktop()
         self.analyzer = analyzer or Analyzer(BuildStore(store.build_dir()), pob_engine)
         self.assistants = assistants or Selector("off", create_assistants("off", ""))
@@ -115,7 +117,8 @@ class CoachApp:
             close=self.hide,
             moved=self.save_position,
             ask=self.ask_question,
-            buttons=(
+            language=self.set_language,
+            buttons=lambda: (
                 (strings.BUTTON_IMPROVE, self.ask_improvement),
                 (strings.BUTTON_PASSIVES, self.show_passives),
                 (strings.BUTTON_UPDATE, self.update_build),
@@ -175,11 +178,26 @@ class CoachApp:
         try:
             self.save_position()
         except Exception:  # closing matters more than remembering where the window was
-            logger.exception("no se pudo guardar la posición")
+            logger.exception("could not save the window position")
         self._stop.set()
         self.tray.remove()
-        logger.info("cerrado por el usuario")
+        logger.info("closed by the player")
         self.root.destroy()
+
+    def set_language(self, language: str) -> None:
+        if language == strings.language():
+            return
+        strings.use(language)
+        if self.assistant_problem:
+            self.assistant_problem = self.store.assistant_choice()[1] or self.assistant_problem
+        self.window.translate()
+        self.refresh_header()
+        self._show_with_problem(strings.READY_TITLE, list(strings.READY_LINES), window.GOLD)
+        if item := self.item:
+            self.tasks.put(lambda: self.compare(item))  # its card again, in the new language
+        elif not self.analyzer.store.exists():
+            self.show_no_build()
+        self.store.update(language=language)  # last: if it cannot be saved, the change still holds for this run
 
     def refresh_header(self) -> None:
         text = strings.HEADER_LEVEL.format(level=self.level) if self.level else strings.HEADER
@@ -394,7 +412,8 @@ class CoachApp:
 
         threading.Thread(target=work, daemon=True).start()
 
-    def show_passives(self, title: str = strings.PASSIVES_TITLE) -> None:
+    def show_passives(self, title: str = "") -> None:
+        title = title or strings.PASSIVES_TITLE
         if not self.analyzer.store.exists():
             self.show_no_build()
             return
@@ -518,6 +537,7 @@ class CoachApp:
 
 def prepare_data(store: SettingsStore) -> None:
     """What the first run needs: settings file, detected paths and the notes template."""
+    strings.use(store.load().language)
     if not store.path.exists():
         store.update()
     detect.detect_missing(store)
@@ -533,14 +553,14 @@ def run() -> int:
     handler = logbook.open_log(store.log_path)
     faults = open(store.faults_path, "a", encoding="utf-8")  # noqa: SIM115 - open as long as the process
     faulthandler.enable(faults)  # if Python itself crashes, this says where
-    logger.info("abierto %s", APP_NAME)
+    logger.info("opened %s %s", APP_NAME, __version__)
     enable_dpi_awareness()
     try:
         prepare_data(store)
         app = CoachApp(store)
         app.root.mainloop()
     except Exception:
-        logger.exception("SE CAYO")
+        logger.exception("crashed")
         return 1
     finally:
         pob_engine.shutdown()

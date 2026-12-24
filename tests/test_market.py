@@ -88,8 +88,8 @@ def test_rare_ring(stats):
         "category": {"option": "accessory.ring"},
         "rarity": {"option": "rare"},
     }
-    assert search.searched[0] == "Adds 20 to 25 Cold damage to Attacks (mín. 18)"
-    assert search.searched[-1] == "resistencias elementales (mín. 74)"
+    assert search.searched[0] == "Adds 20 to 25 Cold damage to Attacks (min. 18)"
+    assert search.searched[-1] == "elemental resistances (min. 74)"
 
 
 def test_two_mods_are_all_required_and_twins_are_either(stats):
@@ -115,7 +115,7 @@ def test_weapon_damage_is_searched_as_dps(stats):
     search = market.build_search(talisman, stats, "L")
     assert search.query["query"]["filters"]["equipment_filters"]["filters"] == {"dps": {"min": 290}}
     assert search.query["query"]["stats"] == []
-    assert search.searched == ["290+ de daño"]
+    assert search.searched == ["290+ DPS"]
 
 
 def test_defences_and_plural_wording(stats):
