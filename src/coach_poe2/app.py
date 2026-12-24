@@ -1,0 +1,546 @@
+"""The coach: connects the window with the game log, the clipboard, PoB2 and the assistant."""
+
+from __future__ import annotations
+
+import contextlib
+import faulthandler
+import logging
+import queue
+import threading
+import time
+import tkinter as tk
+from collections.abc import Callable
+from pathlib import Path
+
+from . import (
+    APP_NAME,
+    build_xml,
+    conversation,
+    detect,
+    item_text,
+    launch,
+    logbook,
+    market,
+    passives,
+    strings,
+    window,
+)
+from ._vendor.path_of_assistant.pob_engine import find_pob2_install, pob_engine
+from .assistants import Selector, Status, create_assistants
+from .build_store import BuildStore
+from .engine import Analyzer, Rating, Verdict
+from .files import write_text
+from .settings import SettingsStore, instance_suffix
+from .trade_stats import TradeStats
+from .tray import Tray, wake
+from .watchers import (
+    GAME_WINDOWS,
+    ClipboardWatcher,
+    Died,
+    Event,
+    LevelUp,
+    LogParser,
+    LogTail,
+    ZoneEntered,
+    should_show,
+)
+from .win32 import Desktop, claim_single_instance, enable_dpi_awareness
+
+logger = logging.getLogger(__name__)
+
+SUMMON_S = 12  # how long it stays visible away from the game when summoned
+PRICE_EVERY_S = 8  # the trade site cuts off whoever searches too often
+
+RATING_COLOURS = {
+    Rating.YES: window.GREEN,
+    Rating.KEEP: window.BLUE,
+    Rating.DEPENDS: window.AMBER,
+    Rating.UNSURE: window.GREY,
+    Rating.EQUIPPED: window.GREY,
+    Rating.NO: window.RED,
+}
+
+
+def mutex_name() -> str:
+    return "CoachPoE2_SingleInstance" + instance_suffix()
+
+
+def tray_class() -> str:
+    return "CoachPoE2Tray" + instance_suffix()
+
+
+def _plural(count: int) -> str:
+    return "s" if count > 1 else ""
+
+
+class CoachApp:
+    def __init__(
+        self,
+        store: SettingsStore,
+        desktop: Desktop | None = None,
+        analyzer: Analyzer | None = None,
+        assistants: Selector | None = None,
+        tray_icon: bool = True,
+        position: tuple[int, int] | None = None,
+    ) -> None:
+        """``position`` places the window exactly there, even outside the screen (used by tests)."""
+        self.store = store
+        settings = store.load()
+        self.settings = settings
+        self.desktop = desktop or Desktop()
+        self.analyzer = analyzer or Analyzer(BuildStore(store.build_dir()), pob_engine)
+        self.assistants = assistants or Selector("off", create_assistants("off", ""))
+        self.assistant_problem = ""  # why the assistant stays off for the rest of this run
+        self.apply_assistant_setting()
+        self.parser = LogParser(settings.character)
+
+        self.ui: queue.Queue[Callable[[], None]] = queue.Queue()
+        self.tasks: queue.Queue[Callable[[], None]] = queue.Queue()
+        self.item: str | None = None
+        self.verdicts: list[Verdict] = []
+        self.level = self.pending_points = self.deaths = 0
+        self.deaths_by_zone: dict[str, int] = {}
+        self.zone = ZoneEntered("", "")
+        self.events: list[str] = []
+        self.last_price = 0.0
+        self.auto_limit = conversation.AutoLimit(store)
+        self.asking = self.calculating = self.hidden_by_user = self.withdrawn = False
+        self.summoned_until = time.time() + SUMMON_S
+        self.foreground_title = ""
+        self._visibility_error = ""
+        self._stop = threading.Event()
+        self._trade_stats: TradeStats | None = None
+
+        actions = window.Actions(
+            close=self.hide,
+            moved=self.save_position,
+            ask=self.ask_question,
+            buttons=(
+                (strings.BUTTON_IMPROVE, self.ask_improvement),
+                (strings.BUTTON_PASSIVES, self.show_passives),
+                (strings.BUTTON_UPDATE, self.update_build),
+            ),
+        )
+        self.window = window.OverlayWindow(actions, self.desktop.alt_pressed)
+        self.root = self.window.root
+        self.root.report_callback_exception = lambda _type, value, _trace: self.error(value)
+        self._show_with_problem(strings.READY_TITLE, list(strings.READY_LINES), window.GOLD)
+        if position:
+            self.window.place(0, 0)
+            self.root.geometry(f"+{position[0]}+{position[1]}")
+        else:
+            self.window.place(*(settings.window_position or (None, None)))
+        self.withdrawn = True
+
+        threading.Thread(target=self._work, daemon=True).start()
+        threading.Thread(target=self._watch, daemon=True).start()
+        self.tray = Tray(
+            lambda: self.ui.put(self.summon),
+            lambda: self.ui.put(self.quit),
+            tray_class(),
+            launch.resource("assets", "icon.ico"),
+            visible=tray_icon,
+        )
+        self.tasks.put(self._start)
+        self._tick()
+
+    # --- window -------------------------------------------------------------
+    def show(self, *args, **kwargs) -> None:
+        self.window.show(*args, **kwargs)
+
+    def _show_with_problem(self, title: str, lines: list[str], colour: str) -> None:
+        """For the cards seen on opening, which also have to say why the assistant is off."""
+        if self.assistant_problem:
+            lines, colour = [*lines, self.assistant_problem], window.AMBER
+        self.show(title, lines, colour)
+
+    def post(self, title: str, lines: list[str], colour: str = window.GOLD) -> None:
+        """``show`` from a background thread."""
+        self.ui.put(lambda: self.show(title, lines, colour))
+
+    def save_position(self) -> None:
+        self.store.update(window_position=list(self.window.position))
+
+    def hide(self) -> None:
+        self.hidden_by_user = True
+        self.summoned_until = 0.0
+
+    def summon(self) -> None:
+        """From the tray icon or a second launch: show even though the game is not in front."""
+        self.hidden_by_user = False
+        self.summoned_until = time.time() + SUMMON_S
+        self.window.fold(False)
+
+    def quit(self) -> None:
+        try:
+            self.save_position()
+        except Exception:  # closing matters more than remembering where the window was
+            logger.exception("no se pudo guardar la posición")
+        self._stop.set()
+        self.tray.remove()
+        logger.info("cerrado por el usuario")
+        self.root.destroy()
+
+    def refresh_header(self) -> None:
+        text = strings.HEADER_LEVEL.format(level=self.level) if self.level else strings.HEADER
+        if points := self.pending_points:
+            text += strings.HEADER_POINTS.format(count=points, s=_plural(points))
+        if deaths := self.deaths:
+            text += strings.HEADER_DEATHS.format(count=deaths, s=_plural(deaths))
+        self.window.header.config(text=text)
+
+    def _alive(self) -> bool:
+        try:
+            return bool(self.root.winfo_exists())
+        except tk.TclError:
+            return False  # already destroyed
+
+    def _tick(self) -> None:
+        # Only what was waiting when it started: an action that fails queues its error card for the next one
+        for _ in range(self.ui.qsize()):
+            if not self._alive():
+                return
+            action = self.ui.get_nowait()
+            try:
+                action()
+            except Exception as error:
+                if self._alive():
+                    self.error(error)
+        if not self._alive():
+            return
+        try:
+            self._update_visibility()
+            self._visibility_error = ""
+        except Exception as error:
+            if not self._alive():
+                return
+            if str(error) != self._visibility_error:  # not ten times a second
+                self._visibility_error = str(error)
+                self.error(error)
+        self.root.after(100, self._tick)
+
+    def _update_visibility(self) -> None:
+        title, own = self.desktop.foreground()
+        visible = should_show(title, own, self.hidden_by_user, self.summoned_until, time.time())
+        if title != self.foreground_title:
+            self.foreground_title = title
+            if title in GAME_WINDOWS and not self.withdrawn:
+                self.root.lift()  # so the price panel does not cover it
+        if visible == self.withdrawn:
+            self.withdrawn = not visible
+            if visible:
+                self.root.deiconify()
+                self.root.attributes("-topmost", True)
+            else:
+                self.root.withdraw()
+
+    # --- background work (a single thread uses PoB) ---------------------------
+    def _work(self) -> None:
+        while not self._stop.is_set():
+            task = self.tasks.get()
+            try:
+                task()
+            except Exception as error:
+                self.error(error)
+
+    def error(self, error: BaseException) -> None:
+        message = f"{type(error).__name__}: {error}"
+        logger.error(message, exc_info=error)
+        self.post(strings.ERROR_TITLE, [message[:220]], window.RED)
+
+    def _start(self) -> None:
+        if not self.analyzer.store.exists():
+            self.ui.put(self.show_no_build)
+            return
+        xml = self.analyzer.store.read()
+        base = level = build_xml.level_of(xml)
+        log = Path(self.settings.game_log) if self.settings.game_log else None
+        if log and log.is_file():
+            level = max(level, self.parser.highest_level(log))
+        self.level, self.pending_points = level, level - base
+        self.ui.put(self.refresh_header)
+        self.analyzer.warm_up()
+        calculated_for, _ = passives.load_cache(self.store.passives_path)
+        if calculated_for != len(build_xml.allocated_nodes(xml)):
+            self.calculate_passives()
+
+    def show_no_build(self) -> None:
+        self._show_with_problem(strings.NO_BUILD_TITLE, [strings.NO_BUILD_LINE], window.AMBER)
+
+    def _watch(self) -> None:
+        clipboard = ClipboardWatcher(self.desktop)
+        tail: LogTail | None = None
+        log = Path(self.settings.game_log) if self.settings.game_log else None
+        next_look = 0.0
+        while not self._stop.wait(0.25):
+            try:
+                if tail is None and log and time.monotonic() >= next_look:
+                    next_look = time.monotonic() + 5
+                    if log.is_file():
+                        tail = LogTail(log, self.parser)
+                for event in tail.poll() if tail else ():
+                    self.ui.put(lambda event=event: self.handle(event))
+                if text := clipboard.poll():
+                    self.tasks.put(lambda text=text: self.compare(text))
+            except Exception as error:
+                self.error(error)
+                self._stop.wait(5)
+
+    # --- items --------------------------------------------------------------
+    def compare(self, text: str) -> None:
+        if not self.analyzer.store.exists():
+            self.ui.put(self.show_no_build)
+            return
+        verdicts = self.analyzer.compare(text, self.level)
+        if verdicts or item_text.has_price(text):
+            self.ui.put(lambda: self.present(text, verdicts))
+
+    def present(self, text: str, verdicts: list[Verdict]) -> None:
+        """Make a copied item the current one. Only the window's thread changes what is on screen."""
+        self.item, self.verdicts = text, verdicts
+        if verdicts:
+            self.show_item()
+            return
+        buttons = [(strings.BUTTON_PRICE, self.open_price)]
+        self.show(item_text.item_name(text), [strings.CANNOT_COMPARE], window.GOLD, buttons)
+
+    def show_item(self) -> None:
+        if self.item is None or not self.verdicts:
+            return
+        best, text = self.verdicts[0], self.item
+        lines = [best.title, *best.detail]
+        if len(self.verdicts) > 1:
+            other = self.verdicts[1]
+            lines.append(
+                strings.OTHER_SLOT.format(name=other.replaced or strings.EMPTY_SLOT, phrase=other.rating.phrase.lower())
+            )
+        buttons: list[window.Button] = [(strings.BUTTON_WHY, self.ask_why)]
+        if best.slot:
+            buttons.append((strings.BUTTON_EQUIPPED, lambda: self.tasks.put(lambda: self.equip(text, best.slot))))
+        if item_text.has_price(text):
+            buttons.append((strings.BUTTON_PRICE, self.open_price))
+        self.show(best.rating.phrase, lines, RATING_COLOURS[best.rating], buttons)
+
+    def equip(self, text: str, slot: str) -> None:
+        self.analyzer.equip(text, slot)
+        name = item_text.item_name(text)
+        self.events.append(strings.EVENT_EQUIPPED.format(name=name))
+        self.post(strings.NOTED_TITLE, [strings.NOTED_LINE.format(name=name)], window.GREEN)
+
+    def trade_stats(self) -> TradeStats | None:
+        if self._trade_stats is None and (install := find_pob2_install()):
+            self._trade_stats = TradeStats.from_pob(install)
+        return self._trade_stats
+
+    def open_price(self) -> None:
+        """One click opens one page of the trade site. No price is read here."""
+        if self.item is None or time.time() - self.last_price < PRICE_EVERY_S:
+            return
+        try:
+            search = market.build_search(self.item, self.trade_stats(), self.settings.league)
+        except Exception as error:
+            self.show(strings.PRICE_TITLE, [strings.PRICE_FAILED.format(reason=error)], window.AMBER)
+            return
+        self.last_price = time.time()
+        self.desktop.open_url(search.url)
+        lines = [
+            strings.PRICE_OPENED.format(name=item_text.item_name(self.item)),
+            strings.PRICE_SEARCHED.format(filters="; ".join(search.searched)[:330]),
+            strings.PRICE_ADVICE,
+        ]
+        back = [(strings.BUTTON_BACK, self.show_item)] if self.verdicts else []
+        self.show(strings.PRICE_TITLE, lines, window.GOLD, back)
+
+    # --- game events ----------------------------------------------------------
+    def handle(self, event: Event) -> None:
+        match event:
+            case ZoneEntered():
+                if event.area != self.zone.area:
+                    self.zone = event
+                    if event.area.startswith("Map"):  # each map run is a new place
+                        self.deaths_by_zone.pop(event.area, None)
+                    self.deaths = self.deaths_by_zone.get(event.area, 0)
+            case LevelUp():
+                self.level = event.level
+                self.pending_points += 1
+                self.events.append(strings.EVENT_LEVEL.format(level=self.level))
+                self.show_passives(strings.LEVEL_UP_TITLE.format(level=self.level))
+            case Died():
+                self.deaths += 1
+                self.deaths_by_zone[self.zone.area] = self.deaths
+                self.events.append(
+                    strings.EVENT_DEATH.format(
+                        zone=self.zone.area or strings.UNKNOWN_ZONE, level=self.zone.level or "?"
+                    )
+                )
+                if self.deaths >= 2:
+                    prompt = strings.ASK_DEATHS.format(count=self.deaths)
+                    self.ask_assistant(prompt, strings.ASK_DEATHS_TITLE, auto=True)
+        self.refresh_header()
+
+    # --- passives and build ---------------------------------------------------
+    def calculate_passives(self) -> None:
+        if self.calculating:
+            return
+        self.calculating = True
+
+        def work() -> None:
+            try:
+                passives.run_in_background_process(self.analyzer.store.path, self.store.passives_path)
+            except Exception as error:
+                self.error(error)
+            finally:
+                self.calculating = False
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_passives(self, title: str = strings.PASSIVES_TITLE) -> None:
+        if not self.analyzer.store.exists():
+            self.show_no_build()
+            return
+        if self.calculating:
+            self.show(title, [strings.PASSIVES_BUSY])
+            return
+        _, options = passives.load_cache(self.store.passives_path)
+        if not options:
+            self.calculate_passives()
+            self.show(title, [strings.PASSIVES_STARTED])
+            return
+        self.show(title, [*passives.describe(options), strings.PASSIVES_FOOTER])
+
+    def update_build(self) -> None:
+        def work() -> None:
+            code = self.desktop.read_clipboard()  # one read per click
+            try:
+                level = self.analyzer.store.import_code(code)
+            except Exception as error:
+                self.post(strings.CODE_MISSING_TITLE, [strings.CODE_MISSING_LINE, f"({error})"], window.AMBER)
+                return
+            self.level, self.pending_points = max(self.level, level), max(0, self.level - level)
+            self.calculate_passives()
+
+            def done() -> None:
+                self.refresh_header()
+                self.show(strings.UPDATED_TITLE, [strings.UPDATED_LINE.format(level=level)], window.GREEN)
+
+            self.ui.put(done)
+
+        self.tasks.put(work)
+
+    # --- assistant ------------------------------------------------------------
+    def ask_improvement(self) -> None:
+        self.ask_assistant(strings.ASK_IMPROVE, strings.ASK_IMPROVE_TITLE)
+
+    def ask_why(self) -> None:
+        if self.item is not None:
+            self.ask_assistant(conversation.why_request(self.item, self.verdicts), strings.ASK_WHY_TITLE)
+
+    def ask_question(self) -> None:
+        question = self.window.entry.get().strip()
+        if not question:
+            return
+        self.window.entry.delete(0, "end")
+        self.ask_assistant(conversation.question_request(question, self.item), question[:38])
+
+    def apply_assistant_setting(self) -> bool:
+        """Read it from disk again, so "off" counts from the next query on. True when a problem is first found."""
+        choice, problem = self.store.assistant_choice()
+        found = bool(problem) and not self.assistant_problem
+        if found:
+            logger.warning(problem)
+            self.assistant_problem = problem
+        self.assistants.use("off" if self.assistant_problem else choice, self.store.load().model)
+        return found
+
+    def ask_assistant(self, request: str, title: str, auto: bool = False) -> None:
+        if self.asking:
+            return
+        new_problem = self.apply_assistant_setting()
+        if (status := self.assistants.status) is not Status.READY:
+            if not auto or new_problem:
+                message = strings.ASSISTANT_OFF if status is Status.OFF else strings.ASSISTANT_MISSING
+                self.show(title, [self.assistant_problem or message], window.AMBER)
+            return
+        if not self.analyzer.store.exists():
+            if not auto:
+                self.show_no_build()
+            return
+        if auto and not self.auto_limit.spend():
+            return
+        self.asking = True
+        self.show(title, [strings.ASSISTANT_THINKING])
+        events, zone = list(self.events), self.zone
+
+        def prepare() -> None:
+            try:
+                prompt = self._context(request, events, zone)
+            except Exception:
+                self.asking = False
+                raise
+            threading.Thread(target=answer, args=(prompt,), daemon=True).start()
+
+        def answer(prompt: str) -> None:
+            credit = ""
+            try:
+                self.apply_assistant_setting()  # preparing the question takes a while
+                reply, name = self.assistants.ask(prompt)
+                ok, text = reply.ok, self.assistant_problem or reply.text
+                if name:
+                    credit = strings.ASSISTANT_CREDIT.format(name=name)
+            except Exception as error:
+                ok, text = False, f"{type(error).__name__}: {error}"
+            self.asking = False
+            colour = window.GOLD if ok else window.RED
+            self.ui.put(lambda: self.show(title, [text[:900]], colour, credit=credit))
+
+        self.tasks.put(prepare)
+
+    def _context(self, request: str, events: list[str], zone: ZoneEntered) -> str:
+        notes = None
+        if self.store.notes_path.is_file():
+            notes = self.store.notes_path.read_text(encoding="utf-8-sig", errors="replace")
+        return conversation.build_prompt(
+            request,
+            character=self.analyzer.summary(),
+            level=self.level,
+            points=self.pending_points,
+            notes=notes,
+            passives=passives.load_cache(self.store.passives_path)[1],
+            zone=zone.area,
+            zone_level=zone.level,
+            events=events,
+        )
+
+
+def prepare_data(store: SettingsStore) -> None:
+    """What the first run needs: settings file, detected paths and the notes template."""
+    if not store.path.exists():
+        store.update()
+    detect.detect_missing(store)
+    if not store.notes_path.exists():
+        write_text(store.notes_path, strings.NOTES_TEMPLATE)
+
+
+def run() -> int:
+    if not claim_single_instance(mutex_name()):
+        wake(tray_class())  # already open: show it
+        return 0
+    store = SettingsStore()
+    handler = logbook.open_log(store.log_path)
+    faults = open(store.faults_path, "a", encoding="utf-8")  # noqa: SIM115 - open as long as the process
+    faulthandler.enable(faults)  # if Python itself crashes, this says where
+    logger.info("abierto %s", APP_NAME)
+    enable_dpi_awareness()
+    try:
+        prepare_data(store)
+        app = CoachApp(store)
+        app.root.mainloop()
+    except Exception:
+        logger.exception("SE CAYO")
+        return 1
+    finally:
+        pob_engine.shutdown()
+        with contextlib.suppress(ValueError):
+            faulthandler.disable()
+        logbook.close_log(handler)
+    return 0

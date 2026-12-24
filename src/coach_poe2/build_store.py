@@ -1,0 +1,72 @@
+"""The player's character: the build file and how a new one is imported."""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import re
+import zlib
+from pathlib import Path
+from xml.etree import ElementTree
+
+from . import build_xml, strings
+from .files import write_text
+
+_CODE_RE = re.compile(r"[A-Za-z0-9_\-+/=]{500,400000}")
+_MAX_XML_BYTES = 8_000_000
+
+
+def _decode(code: str) -> bytes:
+    """The whole XML inside a build code. Anything short of whole must never replace the character."""
+    standard = code.replace("-", "+").replace("_", "/") + "=" * (-len(code) % 4)
+    inflater = zlib.decompressobj()
+    try:
+        data = inflater.decompress(base64.b64decode(standard), _MAX_XML_BYTES)
+    except (binascii.Error, zlib.error) as error:
+        raise ValueError(strings.CODE_DAMAGED) from error
+    if inflater.unconsumed_tail or (not inflater.eof and len(data) >= _MAX_XML_BYTES):
+        raise ValueError(strings.CODE_TOO_BIG)
+    if not inflater.eof or inflater.unused_data:
+        raise ValueError(strings.CODE_DAMAGED)
+    try:
+        ElementTree.fromstring(data)  # a document whose root is not closed does not parse
+    except ElementTree.ParseError as error:
+        raise ValueError(strings.CODE_DAMAGED) from error
+    return data
+
+
+class BuildStore:
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.path = folder / "actual.xml"
+
+    def exists(self) -> bool:
+        return self.path.is_file()
+
+    def read(self) -> str:
+        return self.path.read_text(encoding="utf-8")
+
+    def replace(self, xml: str, previous: str | None = None) -> None:
+        """Save ``xml`` as the current build, keeping a copy of the one it replaces."""
+        if previous is not None:
+            write_text(self.folder / "actual_anterior.xml", previous)
+        write_text(self.path, xml)
+
+    def import_code(self, code: str) -> int:
+        """A build code from Path of Building (or solvedexile) becomes the current build. Returns its level."""
+        code = code.strip()
+        if not _CODE_RE.fullmatch(code):
+            raise ValueError(strings.NOT_A_CODE)
+        xml = _decode(code).decode("utf-8")
+        level = build_xml.level_of(xml)
+        build_xml.allocated_nodes(xml)
+        new_class = build_xml.class_of(xml)
+        previous = None
+        if self.exists():
+            previous = self.read()
+            old_class = build_xml.class_of(previous)
+            if new_class != old_class:
+                raise ValueError(strings.OTHER_CLASS.format(new=new_class, old=old_class, path=self.path))
+        write_text(self.folder / f"nv{level}.xml", xml)
+        self.replace(xml, previous)
+        return level

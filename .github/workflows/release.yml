@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write # to attach the installer to the release
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check that the tag matches the version
+        shell: pwsh
+        run: |
+          $version = python -c "import re;print(re.search('__version__ = .(.+?).$', open('src/coach_poe2/__init__.py').read(), re.M)[1])"
+          if ($env:TAG.TrimStart("v") -ne $version) { throw "Tag $env:TAG does not match version $version" }
+      - name: Test
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python -m pip install --quiet -e ".[dev]"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .venv\Scripts\python -m ruff check .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .venv\Scripts\python -m pytest
+      - name: Install Inno Setup if it is missing
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress --yes
+          }
+      - name: Build the installer
+        shell: pwsh
+        run: ./packaging/build.ps1
+      - name: Attach to the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-ChildItem dist -File -Filter "CoachPoE2-Setup-*" | ForEach-Object { $_.FullName }
+          gh release upload $env:TAG @files --clobber

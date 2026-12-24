@@ -1,0 +1,25 @@
+This folder contains parts of Path of Assistant v1.8.8
+(https://github.com/ariftahab/path-of-assistant), MIT License, see LICENSE.
+
+Changes made for Coach PoE2:
+
+- Only the Path of Building 2 calculation engine and the weapon DPS arithmetic
+  of the item parser are included.
+- pob_engine/__init__.py: Windows only; no settings package (the install folder
+  can be set with POB2_INSTALL_DIR); only the compare, skills and equip requests;
+  the worker is started through the application executable when it is frozen,
+  inside a Windows job so that it never outlives the application.
+- pob_engine/worker.py: Windows only; only the load, compare, equip and skills
+  requests; own scratch folder; UTF-8 pipes; DLL search path set to the Path of
+  Building folder.
+- pob_engine/headless.lua: removed the item rating, mod trial and gem catalogue
+  functions, and the gem description texts of the skills request.
+- item_parser.py: reduced to the total DPS of a weapon from English item text.
+
+Code adapted from this project outside this folder:
+
+- src/coach_poe2/trade_stats.py is adapted from backend/app/tools/trade.py of
+  Path of Assistant v1.8.8 (how mod lines are matched to official trade filters,
+  which kind of mod is preferred, and when the "(Local)" version is used). It
+  reads the filter list that Path of Building 2 ships with and makes no network
+  request.

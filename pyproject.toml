@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "coach-poe2"
+dynamic = ["version"]
+description = "Overlay for Path of Exile 2 that compares items with your Path of Building 2 character."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["pywin32>=308"]
+classifiers = [
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.8", "pyinstaller>=6.10"]
+
+[project.scripts]
+coach-poe2 = "coach_poe2.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "coach_poe2.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"coach_poe2._vendor.path_of_assistant" = ["LICENSE", "NOTICE"]
+"coach_poe2._vendor.path_of_assistant.pob_engine" = ["headless.lua"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["pob: needs Path of Building 2 installed and COACH_TEST_BUILD pointing to a build XML"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["src", "tests"]
+extend-exclude = ["src/coach_poe2/_vendor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PTH"]
+# builtin open() with a Path is fine; os.replace / os.path.getsize are used on purpose
+ignore = ["PTH123", "PTH105", "PTH202"]
