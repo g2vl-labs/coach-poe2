@@ -489,9 +489,13 @@ class CoachApp:
                     credit = strings.ASSISTANT_CREDIT.format(name=name)
             except Exception as error:
                 ok, text = False, f"{type(error).__name__}: {error}"
-            self.asking = False
             colour = window.GOLD if ok else window.RED
-            self.ui.put(lambda: self.show(title, [text[:900]], colour, credit=credit))
+
+            def done() -> None:
+                self.asking = False  # together with the card: a late answer must not cover a newer one
+                self.show(title, [text[:900]], colour, credit=credit)
+
+            self.ui.put(done)
 
         self.tasks.put(prepare)
 
