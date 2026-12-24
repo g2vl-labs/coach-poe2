@@ -115,9 +115,17 @@ py -m venv .venv
 .\packaging\build.ps1                  # generar el instalador (usa Inno Setup 6)
 ```
 
+## Colaborar
+
+Cualquiera puede usar, modificar y ampliar este proyecto. Las ideas, correcciones y funciones nuevas son bienvenidas: mirá [cómo colaborar](CONTRIBUTING.md) (en inglés; podés escribir en español).
+
 ## Créditos
 
 - [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2), que hace todos los cálculos.
 - [Path of Assistant](https://github.com/ariftahab/path-of-assistant) (MIT), de donde sale la conexión con Path of Building. Su licencia está incluida en el código.
+
+## Licencia
+
+[MIT](LICENSE). Podés usar, modificar y compartir el código, incluso con fines comerciales, si conservás el aviso de autoría. Las partes tomadas de Path of Assistant mantienen su propio aviso MIT.
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

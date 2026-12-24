@@ -117,9 +117,17 @@ py -m venv .venv
 
 The texts are in `src/coach_poe2/strings`, with one file per language.
 
+## Contributing
+
+Anyone can use, change and extend this project. Ideas, fixes and new features are welcome: see [how to contribute](CONTRIBUTING.md).
+
 ## Credits
 
 - [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2), which does all the calculations.
 - [Path of Assistant](https://github.com/ariftahab/path-of-assistant) (MIT), the source of the connection with Path of Building. Its license is included with the code.
+
+## License
+
+[MIT](LICENSE). You can use, modify and share the code, also commercially, as long as you keep the copyright notice. The parts taken from Path of Assistant keep their own MIT notice.
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

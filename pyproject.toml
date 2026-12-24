@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "coach-poe2"
 dynamic = ["version"]
 description = "Overlay for Path of Exile 2 that compares items with your Path of Building 2 character."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "src/coach_poe2/_vendor/path_of_assistant/LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["pywin32>=308"]
 classifiers = [
