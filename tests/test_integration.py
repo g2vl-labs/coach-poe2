@@ -1,7 +1,9 @@
 """Against the real Path of Building 2. The build in COACH_TEST_BUILD is only read."""
 
 import base64
+import json
 import os
+import re
 import subprocess
 import sys
 import zlib
@@ -106,9 +108,60 @@ def test_passives_process(builds, tmp_path):
     output = tmp_path / "passives.json"
     command, environment = launch.self_command(launch.PASSIVES_FLAG, str(builds.path), str(output))
     subprocess.run(command, env=environment, check=True, timeout=400, capture_output=True, stdin=subprocess.DEVNULL)
-    nodes, options = passives.load_cache(output)
-    assert nodes == len(build_xml.allocated_nodes(builds.read()))
+    options = passives.load_cache(output, builds.read())
     assert options and all(1 <= option.points <= passives.MAX_POINTS for option in options)
+    for option in passives.picks(options).values():
+        assert option.changes and all(step.stats for step in option.path[-1:])
+
+
+def invented_character(level: int, nodes: list[int], skills: list[str]) -> str:
+    """The shape of GGG's answer, as far as Path of Building reads it. Nothing here is anybody's."""
+
+    def gem(name: str, support: bool = False) -> dict:
+        return {"typeLine": name, "support": support, "properties": [{"name": "Level", "values": [["9", 0]]}]}
+
+    supports = [gem("Rapid Attacks I", True), gem("Brutality I", True)]
+    ring = {
+        "inventoryId": "Ring", "id": "test-ring", "frameType": 2, "ilvl": 40, "name": "Test Loop",
+        "typeLine": "Iron Ring", "explicitMods": ["+50 to maximum Life", "+20% to Fire Resistance"],
+    }  # fmt: skip
+    character = {
+        "name": "TestMonk", "level": level, "class": "Martial Artist", "league": "Test League",
+        "equipment": [ring], "jewels": [],
+        "skills": [{**gem(name), "socketedItems": supports[: len(skills) - n]} for n, name in enumerate(skills)],
+        "passives": {
+            "hashes": nodes, "specialisations": {}, "skill_overrides": {}, "quest_stats": [], "jewel_data": {},
+        },
+    }  # fmt: skip
+    return json.dumps({"character": character})
+
+
+def main_skill(xml: str) -> str:
+    """The first gem of the group the build calculates with."""
+    index = int(re.search(r'mainSocketGroup="(\d+)"', xml)[1])
+    groups = re.findall(r"<Skill\b[^>]*?(?:/>|>.*?</Skill>)", xml, re.S)
+    return re.search(r'nameSpec="([^"]+)"', groups[index - 1])[1]
+
+
+def test_a_downloaded_character_becomes_a_build(analyzer, builds):
+    nodes = sorted(build_xml.allocated_nodes(builds.read()))
+    response = invented_character(43, nodes, ["Falling Thunder", "Tempest Bell"])
+    xml = analyzer.import_character(response, "")
+    assert builds.import_xml(xml) == 43
+    assert build_xml.allocated_nodes(xml) >= set(nodes) and "Test Loop" in xml
+    assert 'ascendClassName="Martial Artist"' in xml
+    assert main_skill(xml) == "Falling Thunder"  # with no previous build, the one doing the most damage
+
+
+def test_the_next_download_keeps_the_main_skill_and_the_configuration(analyzer, builds):
+    nodes = sorted(build_xml.allocated_nodes(builds.read()))
+    first = analyzer.import_character(invented_character(43, nodes, ["Falling Thunder", "Tempest Bell"]), "")
+    chosen = first.replace('mainSocketGroup="1"', 'mainSocketGroup="2"')
+    marked = build_xml.with_custom_modifier(chosen, "+7 to maximum Life")
+    assert marked and main_skill(marked) == "Tempest Bell"
+    again = analyzer.import_character(invented_character(44, nodes, ["Falling Thunder", "Tempest Bell"]), marked)
+    assert build_xml.level_of(again) == 44
+    assert main_skill(again) == "Tempest Bell" and "+7 to maximum Life" in again
 
 
 def test_the_overlay_end_to_end(tmp_path):

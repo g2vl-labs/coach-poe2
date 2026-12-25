@@ -64,7 +64,7 @@ def _engine(build: Path) -> dict[str, Any]:
 
 def _passives(build: Path, output: Path) -> dict[str, Any]:
     passives.run_in_background_process(build, output)
-    _, options = passives.load_cache(output)
+    options = passives.load_cache(output, build.read_text(encoding="utf-8"))
     if not options:
         raise RuntimeError("no passive options")
     best = options[0]

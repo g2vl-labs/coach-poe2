@@ -35,6 +35,12 @@ def test_english_has_no_spanish_left():
         assert not re.search(r"[áéíóúñ¿¡]", str(text)), name
 
 
+def test_the_instructions_survive_a_command_line():
+    for module in (en, es):
+        for prompt in (module.SYSTEM_PROMPT, module.SYSTEM_PROMPT_WEB):
+            assert '"' not in prompt and "%VAR" not in prompt
+
+
 def test_changing_language():
     assert strings.language() == "en" and Rating.YES.phrase == "EQUIP IT"
     strings.use("es")

@@ -28,6 +28,7 @@ class Calculator(Protocol):
     def compare_item(self, build_xml: str, item_text: str) -> dict[str, Any] | None: ...
     def skill_details(self, build_xml: str) -> list[dict[str, Any]] | None: ...
     def equip_item(self, build_xml: str, item_text: str, slot: str) -> dict[str, Any] | None: ...
+    def import_character(self, response: str, previous_xml: str = "") -> dict[str, Any] | None: ...
     def unavailable_reason(self) -> dict[str, Any] | None: ...
 
 
@@ -232,6 +233,13 @@ class Analyzer:
                 raise RuntimeError(self.calculator.last_error or strings.POB_CANNOT_EQUIP)
             updated = result["xml"]
         self.store.replace(updated, previous=xml)
+
+    def import_character(self, response: str, previous_xml: str = "") -> str:
+        """The build XML for the character Path of Building downloaded."""
+        result = self.calculator.import_character(response, previous_xml)
+        if not result:
+            raise RuntimeError(strings.POB_CANNOT_IMPORT.format(reason=self.calculator.last_error[:160]))
+        return result["xml"]
 
     def warm_up(self) -> None:
         """Leave PoB2 loaded so the first copied item is answered at once."""

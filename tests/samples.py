@@ -1,5 +1,12 @@
 """Invented data shared by the tests."""
 
+import base64
+import json
+import secrets
+import zlib
+
+from coach_poe2.passives import Change, PassiveOption, Step
+
 BUILD_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <PathOfBuilding2>
 <Build level="40" className="Monk"></Build>
@@ -39,3 +46,36 @@ def item(item_class: str, *mods: str, rarity: str = "Rare", name: str = "Test It
         f"Item Class: {item_class}\nRarity: {rarity}\n{name}\n{base}\n--------\n{properties}--------\n"
         f"Requires: Level {level}\n--------\nItem Level: 71\n--------\n" + "\n".join(mods) + "\n"
     )
+
+
+def build_code(xml: str = BUILD_XML) -> str:
+    padded = xml + "<!--" + secrets.token_hex(400) + "-->"  # real codes are long
+    return base64.urlsafe_b64encode(zlib.compress(padded.encode())).decode()
+
+
+def options() -> list[PassiveOption]:
+    """One notable for damage and one for defence, whose name looks like another one's."""
+    strike = PassiveOption(
+        path=[Step("Test Strike", ["10% increased Test Damage"])],
+        damage=8.0,
+        defence=0.0,
+        changes=[Change("CombinedDPS", 1000, 1080)],
+    )
+    shimmering = PassiveOption(
+        path=[
+            Step("Test Dodge", ["12% increased Evasion Rating"]),
+            Step("Shimmering", ["20% increased Evasion Rating if you haven't been Hit Recently"]),
+        ],
+        damage=0.0,
+        defence=5.0,
+        changes=[Change("Evasion", 100, 150), Change("EnergyShield", 10, 20), Change("TotalEHP", 1000, 1050)],
+        confusable=["Shimmering Mirage"],
+        conditions=["if you haven't been Hit Recently"],
+    )
+    return [strike, shimmering]
+
+
+def character_response(name: str = "TestMonk", level: int = 43) -> str:
+    """The shape of what Path of Building writes after a download; the content is invented."""
+    character = {"name": name, "level": level, "class": "Monk", "equipment": [], "skills": [], "passives": {}}
+    return json.dumps({"character": character})

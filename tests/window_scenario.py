@@ -5,7 +5,6 @@ its own process: the window toolkit has to be created after moving to the hidden
 """
 
 import ctypes
-import json
 import os
 import sys
 import time
@@ -19,7 +18,7 @@ def main(build: Path, scratch: Path) -> None:
 
     import win32gui
 
-    from coach_poe2 import app, build_xml, logbook, strings
+    from coach_poe2 import app, build_xml, logbook, passives, strings
     from coach_poe2._vendor.path_of_assistant.pob_engine import pob_engine
     from coach_poe2.assistants import Selector
     from coach_poe2.build_store import BuildStore
@@ -27,7 +26,7 @@ def main(build: Path, scratch: Path) -> None:
     from coach_poe2.settings import SettingsStore
     from coach_poe2.tray import wake
     from coach_poe2.win32 import enable_dpi_awareness
-    from samples import item
+    from samples import item, options
 
     enable_dpi_awareness()
     builds = BuildStore(scratch / "build")
@@ -40,9 +39,7 @@ def main(build: Path, scratch: Path) -> None:
     store = SettingsStore()
     store.update(game_log=str(log), character="TestMonk")
     # Ready-made passives, so the overlay does not start calculating them
-    option = {"name": "Fake Notable", "points": 2, "damage": 4.0, "defence": 1.0, "path": [], "stats": []}
-    cache = {"nodes": len(build_xml.allocated_nodes(xml)), "options": [option]}
-    store.passives_path.write_text(json.dumps(cache), encoding="utf-8")
+    passives.save_cache(store.passives_path, xml, options())
     logbook.open_log(store.log_path)
 
     desktop, assistant = FakeDesktop(), FakeAssistant()
@@ -164,11 +161,16 @@ def main(build: Path, scratch: Path) -> None:
 
     append(line.format(f"TestMonk (Martial Artist) is now level {level + 1}"))
     wait(lambda: coach.level == level + 1 and title() == strings.LEVEL_UP_TITLE.format(level=level + 1), 5)
-    assert "Fake Notable" in body() and f"level {level + 1}" in ui.header["text"]
+    assert "Test Strike" in body() and f"level {level + 1}" in ui.header["text"]
+    assert strings.STALE_BUILD.format(build=level, actual=level + 1) in body()
+    shot("passives")
 
     desktop.copy("anything")
+    coach.update_build()  # no Path of Building for the fake desktop: the build code way
+    wait(lambda: title() == strings.UPDATE_TITLE, 10)
+    assert desktop.opened[-1] == app.BUILD_CODE_URL and coach.waiting == "code"
     coach.update_build()
-    wait(lambda: title() == strings.CODE_MISSING_TITLE, 10)
+    wait(lambda: body() == strings.UPDATE_STOPPED, 10)
 
     coach.summoned_until = 0
     desktop.title = "Another window"

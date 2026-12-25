@@ -28,9 +28,10 @@ from . import (
 )
 from ._vendor.path_of_assistant.pob_engine import find_pob2_install, pob_engine
 from .assistants import Selector, Status, create_assistants
-from .build_store import BuildStore
+from .build_store import BuildStore, decode_code, looks_like_code
 from .engine import Analyzer, Rating, Verdict
 from .files import write_text
+from .pob_character import PROGRAM, RESPONSE_FILE, Character, CharacterWatcher
 from .settings import SettingsStore, instance_suffix
 from .trade_stats import TradeStats
 from .tray import Tray, wake
@@ -51,6 +52,9 @@ logger = logging.getLogger(__name__)
 
 SUMMON_S = 12  # how long it stays visible away from the game when summoned
 PRICE_EVERY_S = 8  # the trade site cuts off whoever searches too often
+UPDATE_WAIT_S = 180  # how long it waits for the character after "Update"
+CHARACTER_POLL_S = 2.0
+BUILD_CODE_URL = "https://app.solvedexile.com/poe2"
 
 RATING_COLOURS = {
     Rating.YES: window.GREEN,
@@ -108,6 +112,17 @@ class CoachApp:
         self.auto_limit = conversation.AutoLimit(store)
         self.asking = self.calculating = self.hidden_by_user = self.withdrawn = False
         self.summoned_until = time.time() + SUMMON_S
+        self.waiting = ""  # after "Update": "pob" (PoB2's import) or "code" (a build code)
+        self.waiting_until = 0.0
+        self._loaded_from = ("", "")  # (the downloaded character, the build it became)
+        self._declined: set[str] = set()
+        self._imported: set[str] = set()  # builds taken from a code: the clipboard keeps them afterwards
+        self.pob_install = self.desktop.path_of_building()
+        build = self.analyzer.store.path
+        self.characters = CharacterWatcher(
+            self.pob_install / RESPONSE_FILE if self.pob_install else None,
+            loaded_at=build.stat().st_mtime if build.is_file() else None,
+        )
         self.foreground_title = ""
         self._visibility_error = ""
         self._stop = threading.Event()
@@ -137,6 +152,7 @@ class CoachApp:
 
         threading.Thread(target=self._work, daemon=True).start()
         threading.Thread(target=self._watch, daemon=True).start()
+        threading.Thread(target=self._watch_character, daemon=True).start()
         self.tray = Tray(
             lambda: self.ui.put(self.summon),
             lambda: self.ui.put(self.quit),
@@ -167,6 +183,7 @@ class CoachApp:
     def hide(self) -> None:
         self.hidden_by_user = True
         self.summoned_until = 0.0
+        self._stop_waiting()
 
     def summon(self) -> None:
         """From the tray icon or a second launch: show even though the game is not in front."""
@@ -227,6 +244,8 @@ class CoachApp:
         if not self._alive():
             return
         try:
+            if self.waiting and time.time() > self.waiting_until:
+                self._timed_out()
             self._update_visibility()
             self._visibility_error = ""
         except Exception as error:
@@ -239,7 +258,8 @@ class CoachApp:
 
     def _update_visibility(self) -> None:
         title, own = self.desktop.foreground()
-        visible = should_show(title, own, self.hidden_by_user, self.summoned_until, time.time())
+        summoned_until = max(self.summoned_until, self.waiting_until)  # in sight while it waits
+        visible = should_show(title, own, self.hidden_by_user, summoned_until, time.time())
         if title != self.foreground_title:
             self.foreground_title = title
             if title in GAME_WINDOWS and not self.withdrawn:
@@ -278,8 +298,7 @@ class CoachApp:
         self.level, self.pending_points = level, level - base
         self.ui.put(self.refresh_header)
         self.analyzer.warm_up()
-        calculated_for, _ = passives.load_cache(self.store.passives_path)
-        if calculated_for != len(build_xml.allocated_nodes(xml)):
+        if passives.load_cache(self.store.passives_path, xml) is None:
             self.calculate_passives()
 
     def show_no_build(self) -> None:
@@ -298,8 +317,21 @@ class CoachApp:
                         tail = LogTail(log, self.parser)
                 for event in tail.poll() if tail else ():
                     self.ui.put(lambda event=event: self.handle(event))
-                if text := clipboard.poll():
-                    self.tasks.put(lambda text=text: self.compare(text))
+                wanted = looks_like_code if self.waiting == "code" else None
+                if text := clipboard.poll(wanted):
+                    if looks_like_code(text):
+                        self.ui.put(lambda text=text: self.copied_code(text))
+                    else:
+                        self.tasks.put(lambda text=text: self.compare(text))
+            except Exception as error:
+                self.error(error)
+                self._stop.wait(5)
+
+    def _watch_character(self) -> None:
+        while not self._stop.wait(CHARACTER_POLL_S):
+            try:
+                if character := self.characters.poll():
+                    self.ui.put(lambda character=character: self.character_arrived(character))
             except Exception as error:
                 self.error(error)
                 self._stop.wait(5)
@@ -341,6 +373,7 @@ class CoachApp:
 
     def equip(self, text: str, slot: str) -> None:
         self.analyzer.equip(text, slot)
+        self.calculate_passives()
         name = item_text.item_name(text)
         self.events.append(strings.EVENT_EQUIPPED.format(name=name))
         self.post(strings.NOTED_TITLE, [strings.NOTED_LINE.format(name=name)], window.GREEN)
@@ -396,7 +429,162 @@ class CoachApp:
                     self.ask_assistant(prompt, strings.ASK_DEATHS_TITLE, auto=True)
         self.refresh_header()
 
-    # --- passives and build ---------------------------------------------------
+    # --- the character --------------------------------------------------------
+    def build_level(self) -> int:
+        store = self.analyzer.store
+        return build_xml.level_of(store.read()) if store.exists() else 0
+
+    def stale_warning(self) -> str:
+        """What every advice has to say while the loaded character is behind the real one."""
+        build = self.build_level()
+        return strings.STALE_BUILD.format(build=build, actual=self.level) if 0 < build < self.level else ""
+
+    def update_build(self) -> None:
+        """The Update button: take the build code just copied, or else help the player get the character."""
+        if self.waiting:
+            self._stop_waiting()
+            self.show(strings.UPDATE_TITLE, [strings.UPDATE_STOPPED])
+            return
+        text = self.desktop.read_clipboard()  # one read per click
+        problem: list[str] = []
+        if looks_like_code(text):
+            try:
+                xml = decode_code(text)
+            except ValueError as error:
+                problem = [str(error)]
+            else:
+                if self._is_news(xml):
+                    self.tasks.put(lambda: self.import_build(xml))
+                    return
+        program = self.pob_install / PROGRAM if self.pob_install else None
+        if program is None or not program.is_file():
+            self.wait_for_code()
+            return
+        try:
+            self.desktop.show_path_of_building(program)
+        except OSError as error:
+            logger.warning("could not open Path of Building: %s", error)
+            self.wait_for_code()
+            return
+        self._wait_for("pob")
+        buttons = [(strings.BUTTON_USE_CODE, self.wait_for_code)]
+        self.show(strings.UPDATE_TITLE, [*problem, *strings.POB_STEPS], window.GOLD, buttons)
+
+    def _is_news(self, xml: str) -> bool:
+        """Whether a code found on the clipboard is not an old one: taking it must never go backwards."""
+        store = self.analyzer.store
+        if xml in self._imported or (store.exists() and xml == store.read()):
+            return False
+        return build_xml.level_of(xml) >= self.build_level()
+
+    def wait_for_code(self) -> None:
+        """Open the page that gives build codes and take the first good one the player copies."""
+        self._wait_for("code")
+        self.desktop.open_url(BUILD_CODE_URL)
+        self.show(strings.UPDATE_TITLE, list(strings.UPDATE_STEPS))
+
+    def _wait_for(self, what: str) -> None:
+        self.waiting, self.waiting_until = what, time.time() + UPDATE_WAIT_S
+        self.hidden_by_user = False
+
+    def _stop_waiting(self) -> None:
+        self.waiting, self.waiting_until = "", 0.0
+
+    def _timed_out(self) -> None:
+        line = strings.UPDATE_TIMED_OUT
+        if self.waiting == "pob":
+            name = self.store.load().character
+            line = strings.POB_TIMED_OUT.format(name=name) if name else strings.POB_TIMED_OUT_ANY
+        self._stop_waiting()
+        self.show(strings.UPDATE_TITLE, [line], window.AMBER)
+
+    def copied_code(self, text: str) -> None:
+        """Something like a build code was copied while waiting for one."""
+        if self.waiting != "code":
+            return
+        try:
+            xml = decode_code(text)
+        except ValueError as error:
+            lines = [strings.UPDATE_BAD_CODE.format(reason=error), *strings.UPDATE_STEPS]
+            self.show(strings.UPDATE_TITLE, lines, window.AMBER)
+            return
+        self._stop_waiting()
+        self.tasks.put(lambda: self.import_build(xml))
+
+    def import_build(self, xml: str) -> None:
+        try:
+            level = self.analyzer.store.import_xml(xml)
+        except Exception as error:
+            self.post(strings.UPDATE_FAILED, [str(error)], window.AMBER)
+            return
+        self._imported.add(xml)
+        self._loaded(level)
+
+    def character_arrived(self, character: Character) -> None:
+        """Path of Building downloaded a character: load it if it is the player's."""
+        wanted = self.store.load().character
+        if wanted:
+            if wanted.casefold() == character.name.casefold():
+                self.tasks.put(lambda: self.load_character(character))
+            return
+        if character.name.casefold() in self._declined:
+            return
+        buttons = [
+            (strings.BUTTON_YES, lambda: self.accept_character(character)),
+            (strings.BUTTON_NO, lambda: self.decline_character(character)),
+        ]
+        line = strings.POB_CHARACTER.format(name=character.name, level=character.level)
+        self.summoned_until = time.time() + SUMMON_S
+        self.show(strings.POB_TITLE, [line], window.GOLD, buttons)
+
+    def accept_character(self, character: Character) -> None:
+        self.store.update(character=character.name)
+        self.parser.follow(character.name)  # level ups and deaths are followed from now on
+        self.show(strings.POB_TITLE, [])
+        self.tasks.put(lambda: self.load_character(character))
+
+    def decline_character(self, character: Character) -> None:
+        self._declined.add(character.name.casefold())
+        self.show(strings.POB_TITLE, [strings.POB_DECLINED])
+
+    def load_character(self, character: Character) -> None:
+        store = self.analyzer.store
+        previous = store.read() if store.exists() else ""
+        try:
+            if (character.digest, previous) == self._loaded_from:
+                xml = previous
+            else:
+                xml = self.analyzer.import_character(character.response, previous)
+            if xml == previous:  # nothing new: only worth saying to someone who is waiting
+                self._loaded_from = (character.digest, xml)
+                if self.waiting:
+                    line = strings.POB_SAME.format(level=build_xml.level_of(xml))
+                    self.ui.put(self._stop_waiting)
+                    self.post(strings.UPDATED_TITLE, [line], window.GREEN)
+                return
+            level = store.import_xml(xml)
+        except Exception as error:
+            logger.warning("could not load the character from Path of Building: %s", str(error)[:200])
+            self.post(strings.UPDATE_FAILED, [str(error)[:220]], window.AMBER)
+            return
+        self._loaded_from = (character.digest, xml)
+        self._loaded(level)
+
+    def _loaded(self, level: int) -> None:
+        self.level, self.pending_points = max(self.level, level), max(0, self.level - level)
+        self.calculate_passives()
+
+        def done() -> None:
+            self._stop_waiting()
+            self.summoned_until = max(self.summoned_until, time.time() + SUMMON_S)
+            self.refresh_header()
+            warning = self.stale_warning()
+            lines = [strings.UPDATED_LINE.format(level=level), *([warning] if warning else [])]
+            self.show(strings.UPDATED_TITLE, lines, window.GREEN)
+
+        self.ui.put(done)
+
+    # --- passives ---------------------------------------------------------------
     def calculate_passives(self) -> None:
         if self.calculating:
             return
@@ -404,7 +592,11 @@ class CoachApp:
 
         def work() -> None:
             try:
-                passives.run_in_background_process(self.analyzer.store.path, self.store.passives_path)
+                while not self._stop.is_set():
+                    build = self.analyzer.store.read()
+                    passives.run_in_background_process(self.analyzer.store.path, self.store.passives_path)
+                    if self.analyzer.store.read() == build:  # it may have changed meanwhile
+                        break
             except Exception as error:
                 self.error(error)
             finally:
@@ -412,43 +604,41 @@ class CoachApp:
 
         threading.Thread(target=work, daemon=True).start()
 
-    def show_passives(self, title: str = "") -> None:
+    def show_passives(self, title: str = "", kind: str = "") -> None:
         title = title or strings.PASSIVES_TITLE
         if not self.analyzer.store.exists():
             self.show_no_build()
             return
-        if self.calculating:
-            self.show(title, [strings.PASSIVES_BUSY])
-            return
-        _, options = passives.load_cache(self.store.passives_path)
-        if not options:
+        xml = self.analyzer.store.read()
+        warning = self.stale_warning()
+        head, colour = ([warning], window.AMBER) if warning else ([], window.GOLD)
+        buttons: list[window.Button] = [(strings.BUTTON_UPDATE, self.update_build)] if warning else []
+        options = None if self.calculating else passives.load_cache(self.store.passives_path, xml)
+        if options is None:
+            line = strings.PASSIVES_BUSY if self.calculating else strings.PASSIVES_STARTED
             self.calculate_passives()
-            self.show(title, [strings.PASSIVES_STARTED])
+            self.show(title, [*head, line], colour, buttons)
             return
-        self.show(title, [*passives.describe(options), strings.PASSIVES_FOOTER])
-
-    def update_build(self) -> None:
-        def work() -> None:
-            code = self.desktop.read_clipboard()  # one read per click
-            try:
-                level = self.analyzer.store.import_code(code)
-            except Exception as error:
-                self.post(strings.CODE_MISSING_TITLE, [strings.CODE_MISSING_LINE, f"({error})"], window.AMBER)
-                return
-            self.level, self.pending_points = max(self.level, level), max(0, self.level - level)
-            self.calculate_passives()
-
-            def done() -> None:
-                self.refresh_header()
-                self.show(strings.UPDATED_TITLE, [strings.UPDATED_LINE.format(level=level)], window.GREEN)
-
-            self.ui.put(done)
-
-        self.tasks.put(work)
+        picks = passives.picks(options)
+        if not picks:
+            self.show(title, [*head, strings.PASSIVES_NONE], colour, buttons)
+            return
+        kind = kind if kind in picks else next(iter(picks))
+        option = picks[kind]
+        labels = {"damage": strings.PASSIVES_DAMAGE, "defence": strings.PASSIVES_DEFENCE}
+        label = labels[kind]
+        for other, best in picks.items():
+            if best == option and other != kind:
+                label = strings.PASSIVES_BOTH
+            elif best != option:
+                text = strings.BUTTON_SEE_DAMAGE if other == "damage" else strings.BUTTON_SEE_DEFENCE
+                buttons.insert(0, (text, lambda other=other: self.show_passives(title, other)))
+        lines = [*head, *passives.describe(option, label), strings.PASSIVES_FOOTER]
+        self.show(title, lines, colour, buttons)
 
     # --- assistant ------------------------------------------------------------
     def ask_improvement(self) -> None:
-        self.ask_assistant(strings.ASK_IMPROVE, strings.ASK_IMPROVE_TITLE)
+        self.ask_assistant(strings.ASK_IMPROVE, strings.ASK_IMPROVE_TITLE, note=self.stale_warning())
 
     def ask_why(self) -> None:
         if self.item is not None:
@@ -468,10 +658,13 @@ class CoachApp:
         if found:
             logger.warning(problem)
             self.assistant_problem = problem
-        self.assistants.use("off" if self.assistant_problem else choice, self.store.load().model)
+        settings = self.store.load()
+        choice = "off" if self.assistant_problem else choice
+        self.assistants.use(choice, settings.model, settings.web_search)
         return found
 
-    def ask_assistant(self, request: str, title: str, auto: bool = False) -> None:
+    def ask_assistant(self, request: str, title: str, auto: bool = False, note: str = "") -> None:
+        """``note`` is something the card must say whatever the assistant answers."""
         if self.asking:
             return
         new_problem = self.apply_assistant_setting()
@@ -487,7 +680,9 @@ class CoachApp:
         if auto and not self.auto_limit.spend():
             return
         self.asking = True
-        self.show(title, [strings.ASSISTANT_THINKING])
+        head = [note] if note else []
+        thinking = strings.ASSISTANT_THINKING_WEB if self.assistants.searches else strings.ASSISTANT_THINKING
+        self.show(title, [*head, thinking])
         events, zone = list(self.events), self.zone
 
         def prepare() -> None:
@@ -504,6 +699,8 @@ class CoachApp:
                 self.apply_assistant_setting()  # preparing the question takes a while
                 reply, name = self.assistants.ask(prompt)
                 ok, text = reply.ok, self.assistant_problem or reply.text
+                if ok and conversation.is_off_topic(text):
+                    text = strings.OFF_TOPIC_REPLY
                 if name:
                     credit = strings.ASSISTANT_CREDIT.format(name=name)
             except Exception as error:
@@ -512,7 +709,7 @@ class CoachApp:
 
             def done() -> None:
                 self.asking = False  # together with the card: a late answer must not cover a newer one
-                self.show(title, [text[:900]], colour, credit=credit)
+                self.show(title, [*head, conversation.clip(conversation.plain(text))], colour, credit=credit)
 
             self.ui.put(done)
 
@@ -522,13 +719,18 @@ class CoachApp:
         notes = None
         if self.store.notes_path.is_file():
             notes = self.store.notes_path.read_text(encoding="utf-8-sig", errors="replace")
+        summary = self.analyzer.summary()
+        xml = self.analyzer.store.read()
         return conversation.build_prompt(
             request,
-            character=self.analyzer.summary(),
+            character=summary,
+            build_level=build_xml.level_of(xml),
             level=self.level,
             points=self.pending_points,
+            league=self.store.load().league,
+            taken=passives.taken_passives(xml),
+            nearby=passives.load_cache(self.store.passives_path, xml) or [],
             notes=notes,
-            passives=passives.load_cache(self.store.passives_path)[1],
             zone=zone.area,
             zone_level=zone.level,
             events=events,

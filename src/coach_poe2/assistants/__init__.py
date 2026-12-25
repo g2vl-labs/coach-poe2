@@ -25,9 +25,9 @@ def _model_for(name: str, choice: str, model: str) -> str:
     return model if name.lower() == owner else ""
 
 
-def create_assistants(choice: str, model: str) -> list[Assistant]:
+def create_assistants(choice: str, model: str, web: bool = True) -> list[Assistant]:
     """Every supported assistant, in the order "auto" tries them."""
-    return [kind(_model_for(kind.name, choice, model)) for kind in (Claude, Codex)]
+    return [kind(_model_for(kind.name, choice, model), web) for kind in (Claude, Codex)]
 
 
 class Selector:
@@ -36,11 +36,12 @@ class Selector:
         self._assistants = list(assistants)
         self._working: Assistant | None = None  # the last one that answered during this run
 
-    def use(self, choice: str, model: str) -> None:
+    def use(self, choice: str, model: str, web: bool = True) -> None:
         """Apply the settings as they are now; it can change which assistant answers while running."""
         self.choice = choice.strip().lower()
         for assistant in self._assistants:
             assistant.model = _model_for(assistant.name, self.choice, model)
+            assistant.web = web
 
     def candidates(self) -> list[Assistant]:
         if self.choice == "off":
@@ -51,6 +52,12 @@ class Selector:
             found.remove(self._working)
             found.insert(0, self._working)
         return found
+
+    @property
+    def searches(self) -> bool:
+        """Whether the one that would answer now can look things up."""
+        candidates = self.candidates()
+        return bool(candidates) and candidates[0].searches
 
     @property
     def status(self) -> Status:

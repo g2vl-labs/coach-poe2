@@ -4,13 +4,10 @@ import zlib
 
 import pytest
 
-from coach_poe2.build_store import BuildStore
+from coach_poe2 import build_xml
+from coach_poe2.build_store import BuildStore, decode_code, looks_like_code
 from samples import BUILD_XML
-
-
-def code(xml: str) -> str:
-    padded = xml + "<!--" + secrets.token_hex(400) + "-->"  # real codes are long
-    return base64.urlsafe_b64encode(zlib.compress(padded.encode())).decode()
+from samples import build_code as code
 
 
 @pytest.fixture
@@ -74,3 +71,21 @@ def test_an_unclosed_document_is_rejected(builds):
     unclosed = BUILD_XML.replace('level="40"', 'level="90"').replace("</PathOfBuilding2>", "")
     raw = base64.urlsafe_b64encode(zlib.compress((unclosed + " " * 2000 + secrets.token_hex(400)).encode()))
     rejected(builds, raw.decode(), "incomplete")
+
+
+def test_what_looks_like_a_build_code():
+    assert looks_like_code(f"  {code(BUILD_XML)}\n")
+    assert not looks_like_code("hola") and not looks_like_code("a password with spaces " * 40)
+    assert not looks_like_code("Item Class: Rings\n" + "x" * 900)
+    assert 'level="40"' in decode_code(code(BUILD_XML))
+
+
+def test_a_custom_modifier_goes_into_the_config_in_use():
+    config = '<Config activeConfigSet="2"><ConfigSet id="1"></ConfigSet><ConfigSet id="2" title="b"></ConfigSet>'
+    xml = BUILD_XML.replace("</PathOfBuilding2>", config + "</Config></PathOfBuilding2>")
+    changed = build_xml.with_custom_modifier(xml, '10% increased "A" isn\'t <B>')
+    assert changed is not None
+    block = changed[changed.index('<ConfigSet id="2"') :]
+    assert "<CustomModifierBlock" in block and '10% increased "A" isn\'t &lt;B&gt;' in block
+    assert "CustomModifierBlock" not in changed[: changed.index('<ConfigSet id="2"')]
+    assert build_xml.with_custom_modifier(BUILD_XML, "x") is None

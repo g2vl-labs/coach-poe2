@@ -39,6 +39,7 @@ class Settings:
     model: str = ""  # empty: the assistant's own default
     league: str = DEFAULT_LEAGUE
     language: str = strings.DEFAULT_LANGUAGE  # "en" or "es"
+    web_search: bool = True  # whether the assistant may look things up
     window_position: list[int] | None = None
     auto_day: str = ""
     auto_count: int = 0
@@ -58,6 +59,8 @@ def _assistant_choice(data: dict[str, Any] | None) -> tuple[str, str]:
 def _valid(name: str, value: Any) -> bool:
     if name == "window_position":
         return isinstance(value, list) and len(value) == 2 and all(isinstance(v, int) for v in value)
+    if name == "web_search":
+        return isinstance(value, bool)
     if name == "auto_count":
         return isinstance(value, int)
     return isinstance(value, str)
@@ -91,6 +94,7 @@ class SettingsStore:
         names = {field.name for field in fields(Settings)}
         settings = Settings(**{k: v for k, v in values.items() if k in names and _valid(k, v)})
         settings.assistant = _assistant_choice(None if data is None else values)[0]
+        settings.web_search = values.get("web_search", True) is True  # anything odd means do not search
         return settings
 
     def update(self, **changes: Any) -> Settings:

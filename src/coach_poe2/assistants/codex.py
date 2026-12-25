@@ -24,8 +24,8 @@ _FEATURES_TIMEOUT_S = 20.0
 class Codex(Assistant):
     name = "Codex"
 
-    def __init__(self, model: str = "") -> None:
-        super().__init__(model)
+    def __init__(self, model: str = "", web: bool = True) -> None:
+        super().__init__(model, web)
         self._features: set[str] | None = None
 
     def executable(self) -> str | None:

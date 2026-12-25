@@ -6,11 +6,15 @@ import contextlib
 import ctypes
 import msvcrt
 import os
+import subprocess
 import sys
 import time
 import webbrowser
 from collections.abc import Iterator
 from ctypes import wintypes
+from pathlib import Path
+
+from ._vendor.path_of_assistant.pob_engine import find_pob2_install
 
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -30,6 +34,21 @@ _kernel32.GetStdHandle.argtypes = [wintypes.DWORD]
 _kernel32.GetStdHandle.restype = wintypes.HANDLE
 _kernel32.SetDllDirectoryW.argtypes = [wintypes.LPCWSTR]
 
+_user32.IsWindowVisible.argtypes = [wintypes.HWND]
+_user32.IsIconic.argtypes = [wintypes.HWND]
+_user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+_user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+_WindowCallback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+_user32.EnumWindows.argtypes = [_WindowCallback, wintypes.LPARAM]
+_kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+_kernel32.OpenProcess.restype = wintypes.HANDLE
+_kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+_kernel32.QueryFullProcessImageNameW.argtypes = [
+    wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
+]  # fmt: skip
+
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_SW_RESTORE = 9
 _CF_UNICODETEXT = 13
 _VK_MENU = 0x12
 _ERROR_ALREADY_EXISTS = 183
@@ -75,6 +94,53 @@ class Desktop:
 
     def open_url(self, url: str) -> None:
         webbrowser.open(url)
+
+    def path_of_building(self) -> Path | None:
+        """Where Path of Building 2 is installed."""
+        return find_pob2_install()
+
+    def show_path_of_building(self, program: Path) -> None:
+        """Bring its window to the front, or start it. Nothing is ever typed or clicked in it."""
+        if window := _window_of(program):
+            if _user32.IsIconic(window):
+                _user32.ShowWindow(window, _SW_RESTORE)
+            _user32.SetForegroundWindow(window)
+            return
+        # Not in a job: it stays open when the coach closes
+        with system_dll_search():
+            subprocess.Popen(
+                [str(program)], cwd=program.parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )  # fmt: skip
+
+
+def _image_of(process_id: int) -> str:
+    handle = _kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, process_id)
+    if not handle:
+        return ""
+    try:
+        path = ctypes.create_unicode_buffer(1024)
+        length = wintypes.DWORD(len(path))
+        return path.value if _kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(length)) else ""
+    finally:
+        _kernel32.CloseHandle(handle)
+
+
+def _window_of(program: Path) -> int:
+    """A visible window of a running copy of ``program``, or 0."""
+    wanted = os.path.normcase(program)
+    found = []
+
+    @_WindowCallback
+    def look(window: int, _: int) -> bool:
+        process = wintypes.DWORD()
+        _user32.GetWindowThreadProcessId(window, ctypes.byref(process))
+        if _user32.IsWindowVisible(window) and os.path.normcase(_image_of(process.value)) == wanted:
+            found.append(window)
+        return not found  # stop at the first one
+
+    _user32.EnumWindows(look, 0)
+    return found[0] if found else 0
 
 
 def enable_dpi_awareness() -> None:

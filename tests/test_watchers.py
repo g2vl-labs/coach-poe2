@@ -79,6 +79,19 @@ def test_one_read_per_copy_and_only_over_the_game():
     assert watcher.poll() is None and desktop.reads == 2
 
 
+def test_while_waiting_the_wanted_text_is_taken_from_any_window():
+    desktop = FakeDesktop()
+    watcher = ClipboardWatcher(desktop, settle_s=0)
+    desktop.title = "A browser"
+    wanted = "a build code".__eq__
+    desktop.copy("something else")
+    assert watcher.poll(wanted) is None and desktop.reads == 1
+    desktop.copy("a build code")
+    assert watcher.poll(wanted) == "a build code"
+    desktop.copy("a password")
+    assert watcher.poll() is None and desktop.reads == 2  # not waiting any more: not even read
+
+
 def test_visibility():
     assert should_show("Path of Exile 2", False, False, 0, 100)
     assert should_show("Exiled Exchange 2", False, False, 0, 100)

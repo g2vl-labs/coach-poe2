@@ -3,6 +3,7 @@
 import ctypes
 import os
 from ctypes import wintypes
+from pathlib import Path
 
 from coach_poe2.assistants import Answer, Assistant
 from coach_poe2.win32 import Desktop
@@ -28,6 +29,18 @@ class FakeDesktop(Desktop):
     def __init__(self) -> None:
         self.title, self.alt, self.sequence, self.text = "Path of Exile 2", False, 1, ""
         self.opened: list[str] = []
+        self.pob: Path | None = None  # no real Path of Building is ever looked for, read or started
+        self.shown: list[Path] = []
+        self.pob_fails = False
+        self.reads = 0
+
+    def path_of_building(self):
+        return self.pob
+
+    def show_path_of_building(self, program):
+        if self.pob_fails:
+            raise OSError("cannot start")
+        self.shown.append(program)
 
     def foreground(self):
         return self.title, False
@@ -39,6 +52,7 @@ class FakeDesktop(Desktop):
         return self.sequence
 
     def read_clipboard(self):
+        self.reads += 1
         return self.text
 
     def open_url(self, url):
@@ -51,13 +65,14 @@ class FakeDesktop(Desktop):
 class FakeAssistant(Assistant):
     name = "Fake"
 
-    def __init__(self, model: str = "") -> None:
-        super().__init__(model)
+    def __init__(self, model: str = "", web: bool = True) -> None:
+        super().__init__(model, web)
         self.prompts: list[str] = []
+        self.answer = "test answer"
 
     def executable(self):
         return "fake"
 
     def _ask(self, program, prompt, timeout):
         self.prompts.append(prompt)
-        return Answer(True, "test answer")
+        return Answer(True, self.answer)

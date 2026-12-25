@@ -352,3 +352,82 @@ function poa_skills()
 	wipeGlobalCache()
 	return json.encode({ ok = true, skills = skills })
 end
+
+-- ---------------------------------------------------------------------------
+-- A build from the character PoB2 downloaded (the body of GGG's answer)
+-- ---------------------------------------------------------------------------
+-- The name of the skill a gem gives, or nil for a support: PoB2 keeps a gem's effect under gemData
+local function activeSkillName(gem)
+	local effect = gem.grantedEffect or (gem.gemData and gem.gemData.grantedEffect)
+	if effect and not effect.support then return effect.name end
+end
+
+local function mainSkillName(build)
+	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	for _, gem in ipairs(group and group.gemList or { }) do
+		local name = activeSkillName(gem)
+		if name then return name end
+	end
+end
+
+-- The best supported group holding the skill that was the main one, or else the one doing the most damage
+local function chooseMainGroup(build, wanted)
+	local best, bestScore
+	for index, group in ipairs(build.skillsTab.socketGroupList) do
+		for _, gem in ipairs(group.gemList) do
+			if wanted and group.enabled and activeSkillName(gem) == wanted
+				and (not bestScore or #group.gemList > bestScore) then
+				best, bestScore = index, #group.gemList
+			end
+		end
+	end
+	if best then return best end
+	for index, group in ipairs(build.skillsTab.socketGroupList) do
+		if group.enabled then
+			build.mainSocketGroup = index
+			wipeGlobalCache()
+			local ok, output = pcall(function() return (select(2, build.calcsTab.calcs.getMiscCalculator(build))) end)
+			local dps = ok and type(output) == "table" and output.CombinedDPS or 0
+			if not bestScore or dps > bestScore then best, bestScore = index, dps end
+		end
+	end
+	return best or 1
+end
+
+-- argText is JSON: { response = "<GGG's answer>", previous = "<build XML, or empty>" }.
+-- The same two functions PoB2's Import tab runs, on top of the previous build as when the player
+-- imports again: that keeps its configuration and main skill. Nothing is written to disk.
+function poa_import(argText)
+	local args = json.decode(argText)
+	local response = type(args) == "table" and json.decode(args.response or "")
+	local char = type(response) == "table" and response.character
+	if type(char) ~= "table" or type(char.passives) ~= "table" or type(char.equipment) ~= "table"
+		or type(char.skills) ~= "table" then
+		return json.encode({ ok = false, error = "That is not a character." })
+	end
+	local previous = currentBuild()
+	if previous then
+		previous.itemsTab, previous.calcsTab = nil, nil
+	end
+	local base = args.previous ~= "" and args.previous or nil
+	mainObject.main:SetMode("BUILD", false, "Path of Assistant", base)
+	runCallback("OnFrame")
+	local build = currentBuild()
+	if not build or not build.importTab or not build.calcsTab then
+		return json.encode({ ok = false, error = "PoB2 could not start a build." })
+	end
+	local wanted = base and mainSkillName(build) or nil
+	char.jewels = char.jewels or { }
+	build.importTab:ImportPassiveTreeAndJewels(char)
+	build.calcsTab:BuildOutput()
+	build.importTab:ImportItemsAndSkills(char)
+	build.mainSocketGroup = chooseMainGroup(build, wanted)
+	wipeGlobalCache()
+	build.buildFlag = true
+	runCallback("OnFrame")
+	local xmlText = build:SaveDB("Path of Assistant")
+	if type(xmlText) ~= "string" or xmlText == "" then
+		return json.encode({ ok = false, error = "PoB2 could not save the build." })
+	end
+	return json.encode({ ok = true, xml = xmlText })
+end

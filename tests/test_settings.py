@@ -23,6 +23,12 @@ def test_defaults(store):
     assert store.build_dir() == store.home / "build"
 
 
+@pytest.mark.parametrize("value, searches", [(None, True), (True, True), (False, False), ("no", False)])
+def test_web_search_is_on_unless_switched_off(store, value, searches):
+    store.path.write_text(json.dumps({} if value is None else {"web_search": value}), encoding="utf-8")
+    assert store.load().web_search is searches
+
+
 def test_update_keeps_what_the_user_wrote(store, tmp_path):
     builds = str(tmp_path / "my builds")
     store.path.write_text(json.dumps({"build_dir": builds, "mine": 1, "auto_count": "x"}), encoding="utf-8-sig")

@@ -49,8 +49,21 @@ def with_nodes(xml: str, nodes: set[int]) -> str:
     return re.sub(r'(<Spec [^>]*nodes=")[^"]*', lambda m: m[1] + value, xml, count=1)
 
 
+def _after_config_set(xml: str, content: str) -> str | None:
+    """``xml`` with ``content`` inside the configuration in use, or None if the build has none."""
+    active = re.search(r'<Config [^>]*activeConfigSet="(\d+)"', xml)
+    opening = re.search(rf'<ConfigSet id="{active[1] if active else 1}"[^>]*(?<!/)>', xml)
+    return xml[: opening.end()] + content + xml[opening.end() :] if opening else None
+
+
 def with_campaign_enemy(xml: str) -> str:
-    return re.sub(r'(<ConfigSet id="1"[^>]*>)', lambda m: m[1] + _CAMPAIGN_ENEMY, xml, count=1)
+    return _after_config_set(xml, _CAMPAIGN_ENEMY) or xml
+
+
+def with_custom_modifier(xml: str, line: str) -> str | None:
+    """One more modifier line for the character, as Path of Building's custom modifiers."""
+    block = f'<CustomModifierBlock title="Coach" enabled="true">{html.escape(line, quote=False)}</CustomModifierBlock>'
+    return _after_config_set(xml, block)
 
 
 def _without_braces(line: str) -> str:

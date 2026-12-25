@@ -8,6 +8,7 @@ It loads the user's installed PoB2 (through its bundled ``lua51.dll``) with
     {"op": "compare", "item": "Item Class: Bows\\n..."}
     {"op": "equip", "item": "Item Class: Bows\\n...", "slot": "Weapon 1"}
     {"op": "skills"}
+    {"op": "import", "response": "{\\"character\\": ...}", "previous": "<PathOfBuilding2>..."}
 
 Every request gets exactly one JSON line back on stdout.
 """
@@ -137,6 +138,9 @@ def main(install_dir: str) -> int:
             elif op == "equip":
                 arg = json.dumps({"item": str(req.get("item") or ""), "slot": str(req.get("slot") or "")})
                 _reply(json.loads(lua.call("poa_equip", arg)))
+            elif op == "import":
+                arg = json.dumps({"response": str(req.get("response") or ""), "previous": str(req.get("previous") or "")})
+                _reply(json.loads(lua.call("poa_import", arg)))
             elif op == "skills":
                 _reply(json.loads(lua.call("poa_skills", "")))
             else:

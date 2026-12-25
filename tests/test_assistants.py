@@ -76,6 +76,10 @@ def selector(choice: str = "auto", model: str = "") -> Selector:
     return Selector(choice, create_assistants(choice, model))
 
 
+def value_of(args: list[str], flag: str) -> str:
+    return args[args.index(flag) + 1]
+
+
 def test_keys_never_reach_the_program(monkeypatch):
     for name in ("ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR", "CLAUDECODE", "OPENAI_API_KEY", "CODEX_API_KEY",
                  "CODEX_ACCESS_TOKEN"):  # fmt: skip
@@ -86,19 +90,40 @@ def test_keys_never_reach_the_program(monkeypatch):
     assert env["CODEX_HOME"] == "somewhere"
 
 
-def test_claude_flags(programs, monkeypatch):
+@pytest.mark.parametrize("web", [True, False])
+def test_claude_flags(programs, monkeypatch, web):
     folder, install = programs
     install("claude")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
-    answer = Claude().ask("hola ñandú")
+    answer = Claude(web=web).ask("hola ñandú")
     assert (answer.ok, answer.text) == (True, "answer from claude")
     call = seen(folder, "claude")
     assert call["stdin"] == "hola ñandú"
     assert "ANTHROPIC_API_KEY" not in call["env"]
     args = call["args"]
-    assert args[:6] == ["-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence"]
-    assert args[6:11] == ["--model", "sonnet", "--effort", "low", "--system-prompt"]
-    assert args[-2:] == ["--output-format", "json"]
+    assert args[:2] == ["-p", "--safe-mode"] and args[-2:] == ["--output-format", "json"]
+    for flag in ("--strict-mcp-config", "--no-session-persistence"):
+        assert flag in args
+    assert (value_of(args, "--model"), value_of(args, "--effort")) == ("sonnet", "low")
+    if not web:
+        assert value_of(args, "--tools") == "" and "--allowedTools" not in args
+        return
+    assert value_of(args, "--tools") == "WebSearch,WebFetch"
+    assert value_of(args, "--permission-mode") == "dontAsk" and value_of(args, "--setting-sources") == ""
+    start = args.index("--allowedTools") + 1
+    allowed = args[start : args.index("--permission-mode")]
+    assert ",".join(allowed).split(",") == [
+        "WebSearch",
+        "WebFetch(domain:poe2db.tw)",
+        "WebFetch(domain:poe2wiki.net)",
+        "WebFetch(domain:www.poe2wiki.net)",
+        "WebFetch(domain:maxroll.gg)",
+    ]
+    assert not any("pathofexile.com" in arg for arg in args)
+
+
+def test_searching_gives_the_assistant_more_time():
+    assert Claude().searches and not Claude(web=False).searches and not Codex().searches
 
 
 def test_codex_has_no_tools(programs):
@@ -115,7 +140,8 @@ def test_codex_has_no_tools(programs):
     assert "web_search=disabled" in args and "forced_login_method=chatgpt" in args
     assert [args[i + 1] for i, a in enumerate(args) if a == "--disable"] == ["shell_tool", "unified_exec"]
     assert args[args.index("-m") + 1] == "some-model"
-    assert call["stdin"].startswith(strings.SYSTEM_PROMPT[:20]) and call["stdin"].endswith("question")
+    assert call["stdin"].replace("\r\n", "\n").startswith(strings.SYSTEM_PROMPT) and call["stdin"].endswith("question")
+    assert "You cannot search the web" in call["stdin"]
     assert call["cwd_files"] == []
 
 

@@ -5,13 +5,14 @@ Run by test_app.py as ``python app_scenario.py <scratch folder> <normal|broken>`
 
 import json
 import os
+import re
 import sys
 import time
 import tkinter as tk
 from pathlib import Path
 
 from fakes import FakeAssistant, FakeDesktop, use_hidden_desktop
-from samples import BUILD_XML, item
+from samples import BUILD_XML, build_code, character_response, item, options
 
 BROKEN = "{ nope"
 
@@ -33,30 +34,44 @@ class FakeAnalyzer:
         self.while_preparing()
         return "TEST CHARACTER"
 
+    def import_character(self, response, previous_xml):
+        level = json.loads(response)["character"]["level"]
+        return BUILD_XML.replace('level="40"', f'level="{level}"')
+
 
 def main(scratch: Path, mode: str) -> None:
     use_hidden_desktop()
 
     import win32gui
 
-    from coach_poe2 import app, logbook, strings
+    from coach_poe2 import app, logbook, passives, strings
     from coach_poe2.assistants import Selector
     from coach_poe2.build_store import BuildStore
     from coach_poe2.settings import SettingsStore
-    from coach_poe2.watchers import Died, ZoneEntered
+    from coach_poe2.watchers import Died, LevelUp, ZoneEntered
 
+    calculated = []
+
+    def calculate(build_path, output_path):  # stands in for the process that asks Path of Building
+        calculated.append(1)
+        passives.save_cache(output_path, build_path.read_text(encoding="utf-8"), options())
+
+    passives.run_in_background_process = calculate
+    app.CHARACTER_POLL_S = 0.05
     store = SettingsStore()
     builds = BuildStore(scratch / "build")
-    option = {"name": "Fake Notable", "points": 2, "damage": 4.0, "defence": 1.0, "path": [], "stats": []}
-    store.passives_path.write_text(json.dumps({"nodes": 3, "options": [option]}), encoding="utf-8")
     if mode == "broken":
         store.path.write_text(BROKEN, encoding="utf-8")
     else:
         store.update()
         builds.replace(BUILD_XML)
+        passives.save_cache(store.passives_path, builds.read(), options())
     logbook.open_log(store.log_path)
 
     desktop, assistant, analyzer = FakeDesktop(), FakeAssistant(), FakeAnalyzer(builds)
+    desktop.pob = scratch / "pob"  # its program appears later
+    desktop.pob.mkdir()
+    response = desktop.pob / "poe_api_response.json"
     coach = app.CoachApp(
         store,
         desktop=desktop,
@@ -84,6 +99,169 @@ def main(scratch: Path, mode: str) -> None:
             if condition():
                 return
         raise SystemExit(f"never happened: {title()!r} {body()!r}")
+
+    def settle(seconds: float = 0.6) -> None:
+        end = time.time() + seconds
+        wait(lambda: time.time() >= end, seconds + 5)
+
+    def press(label: str) -> None:
+        coach.root.update()  # a button just made has to be on screen to be clicked
+        next(w for w in ui.row.winfo_children() if w["text"] == label).event_generate("<Button-1>")
+
+    def pressable() -> list[str]:
+        return [w["text"] for w in ui.row.winfo_children()]
+
+    def update_button() -> None:
+        next(w for w in ui.toolbar.winfo_children() if w["text"] == strings.BUTTON_UPDATE).event_generate("<Button-1>")
+
+    def new_features() -> None:
+        # The passives card: the path, the notable's own words, what changes and the other option
+        coach.show_passives()
+        assert title() == strings.PASSIVES_TITLE and "Take: Test Strike" in body()
+        assert pressable() == [strings.BUTTON_SEE_DEFENCE]
+        press(strings.BUTTON_SEE_DEFENCE)
+        for text in ("Test Dodge → Shimmering", "if you haven't been Hit Recently", "Evasion 100 → 150, ES 10 → 20",
+                     "Not to be confused with Shimmering Mirage"):  # fmt: skip
+            assert text in body(), body()
+        assert pressable() == [strings.BUTTON_SEE_DAMAGE]
+
+        # What is not about the game, and an answer longer than the card
+        assistant.answer = "OFF_TOPIC."
+        asked(strings.OFF_TOPIC_REPLY, 3)
+        assistant.answer = "word " * 400
+        coach.ask_improvement()
+        wait(lambda: not coach.asking and body().endswith("word…"))
+        assistant.answer, assistant.can_search = "test answer", True
+        coach.ask_improvement()
+        assert body() == strings.ASSISTANT_THINKING_WEB
+        wait(lambda: not coach.asking and body() == "test answer")
+        assistant.can_search = False
+
+        # The character is now higher than the loaded one: every advice says so
+        coach.handle(LevelUp(41))
+        stale = strings.STALE_BUILD.format(build=40, actual=41)
+        assert title() == strings.LEVEL_UP_TITLE.format(level=41) and stale in body()
+        assert strings.BUTTON_UPDATE in pressable()
+        coach.ask_improvement()
+        wait(lambda: not coach.asking and "test answer" in body())
+        assert stale in body()
+        assert "Loaded character: level 40. Actual level: 41" in assistant.prompts[-1]
+        assert "WARNING" in assistant.prompts[-1]
+
+        # "Update" without Path of Building: a build code, with the player in the browser meanwhile
+        desktop.copy("junk")
+        settle()
+        reads = desktop.reads
+        update_button()
+        assert desktop.reads == reads + 1 and desktop.opened == [app.BUILD_CODE_URL]
+        assert title() == strings.UPDATE_TITLE and body() == "\n".join(strings.UPDATE_STEPS)
+        desktop.title, coach.summoned_until = "A browser", 0
+        settle()
+        assert coach.root.state() == "normal"
+        desktop.copy("a-secret-password")
+        settle()
+        assert coach.waiting == "code" and body() == "\n".join(strings.UPDATE_STEPS)
+        desktop.copy(build_code(BUILD_XML.replace('level="40"', 'level="41"'))[:-40])
+        wait(lambda: "incomplete" in body())
+        assert coach.waiting == "code" and 'level="40"' in builds.read()
+        update_button()  # a second click stops waiting
+        assert coach.waiting == "" and body() == strings.UPDATE_STOPPED
+        wait(lambda: coach.root.state() == "withdrawn")
+        reads = desktop.reads
+        desktop.copy(build_code(BUILD_XML.replace('level="40"', 'level="41"')))
+        settle()
+        assert desktop.reads == reads  # not waiting: the clipboard of another window is left alone
+        desktop.copy("junk")
+        update_button()
+        coach.waiting_until = time.time()  # nobody copies anything
+        wait(lambda: body() == strings.UPDATE_TIMED_OUT)
+        assert coach.waiting == ""
+        update_button()
+        desktop.copy(build_code(BUILD_XML.replace('level="40"', 'level="41"')))
+        wait(lambda: title() == strings.UPDATED_TITLE)
+        assert coach.waiting == "" and 'level="41"' in builds.read()
+        assert body() == strings.UPDATED_LINE.format(level=41) and coach.stale_warning() == ""
+
+        # A code already copied is taken at once
+        desktop.title = "Path of Exile 2"
+        opened = len(desktop.opened)
+        desktop.text = build_code(BUILD_XML.replace('level="40"', 'level="42"'))
+        update_button()
+        wait(lambda: 'level="42"' in builds.read() and title() == strings.UPDATED_TITLE and "42" in body())
+        assert len(desktop.opened) == opened and coach.level == 42
+
+        # The same code, or an older one, still on the clipboard is not news: the usual way follows
+        for old in (desktop.text, build_code(BUILD_XML)):
+            desktop.text = old
+            update_button()
+            assert coach.waiting == "code" and title() == strings.UPDATE_TITLE
+            update_button()
+            assert coach.waiting == "" and 'level="42"' in builds.read()
+
+        # With Path of Building installed: its window, and the steps
+        (desktop.pob / "Path of Building-PoE2.exe").write_bytes(b"")
+        coach.handle(LevelUp(43))
+        desktop.text = "junk"
+        opened = len(desktop.opened)
+        press(strings.BUTTON_UPDATE)
+        assert coach.waiting == "pob" and desktop.shown == [desktop.pob / "Path of Building-PoE2.exe"]
+        assert body() == "\n".join(strings.POB_STEPS) and len(desktop.opened) == opened
+        assert pressable() == [strings.BUTTON_USE_CODE]
+        press(strings.BUTTON_USE_CODE)
+        assert coach.waiting == "code" and len(desktop.opened) == opened + 1
+        # Path of Building cannot be opened: the build code way instead of an error
+        update_button()
+        assert coach.waiting == ""
+        desktop.pob_fails = True
+        update_button()
+        assert coach.waiting == "code" and len(desktop.opened) == opened + 2
+        update_button()
+        desktop.pob_fails = False
+        update_button()
+        update_button()
+
+        # What Path of Building downloads: only a whole character counts
+        response.write_text(json.dumps({"characters": [{"name": "ListedName"}]}), encoding="utf-8")
+        settle()
+        response.write_text(character_response("TestMonk", 43)[:30], encoding="utf-8")
+        settle()
+        assert title() == strings.UPDATE_TITLE and 'level="42"' in builds.read()
+        response.write_text(character_response("Stranger", 50), encoding="utf-8")
+        wait(lambda: title() == strings.POB_TITLE and "Stranger" in body())  # no name set: it asks
+        press(strings.BUTTON_NO)
+        assert body() == strings.POB_DECLINED and store.load().character == ""
+        response.write_text(character_response("Stranger", 50), encoding="utf-8")
+        settle()
+        assert body() == strings.POB_DECLINED
+        response.write_text(character_response("TestMonk", 43), encoding="utf-8")
+        wait(lambda: title() == strings.POB_TITLE and "TestMonk" in body())
+        press(strings.BUTTON_YES)
+        wait(lambda: title() == strings.UPDATED_TITLE and coach.waiting == "")
+        assert 'level="43"' in builds.read() and store.load().character == "TestMonk"
+        assert coach.parser.parse("x [INFO Client 1] : TestMonk has been slain.") == Died()
+        assert coach.level == 43 and coach.pending_points == 0
+
+        # The same again changes nothing, and says so only to someone waiting for it
+        coach.show("quiet", [])
+        response.write_text(character_response("TestMonk", 43), encoding="utf-8")
+        settle()
+        assert title() == "quiet"
+        desktop.text = "junk"
+        update_button()
+        response.write_text(character_response("TestMonk", 43), encoding="utf-8")
+        wait(lambda: body() == strings.POB_SAME.format(level=43) and coach.waiting == "")
+        coach.show("quiet", [])
+        response.write_text(character_response("SomebodyElse", 60), encoding="utf-8")
+        settle()
+        assert title() == "quiet" and 'level="43"' in builds.read()
+        update_button()
+        coach.waiting_until = time.time()
+        wait(lambda: body() == strings.POB_TIMED_OUT.format(name="TestMonk"))
+        for private in ("ListedName", "SomebodyElse", "a-secret-password"):
+            assert private not in logged()
+        assert not re.search("Traceback", logged().split("passing problem")[-1])
+        wait(lambda: not coach.calculating)
+        assert calculated
 
     def asked(expected_body: str, prompts: int) -> None:
         coach.show("waiting", [])
@@ -191,13 +369,17 @@ def main(scratch: Path, mode: str) -> None:
     wait(lambda: title() == "still alive", 3)
     assert logged().count(" TclError: passing problem") == 1  # reported once, not on every tick
 
+    analyzer.while_preparing = lambda: None
+    new_features()
+    prompts = len(assistant.prompts)
+
     # A file that stops being readable turns the assistant off for the rest of the run
     valid = store.path.read_text(encoding="utf-8")
     store.path.write_text(BROKEN, encoding="utf-8")
-    asked(strings.SETTINGS_UNREADABLE, 2)
+    asked(strings.SETTINGS_UNREADABLE, prompts)
     assert store.path.read_text(encoding="utf-8") == BROKEN
     store.path.write_text(valid, encoding="utf-8")
-    asked(strings.SETTINGS_UNREADABLE, 2)
+    asked(strings.SETTINGS_UNREADABLE, prompts)
 
     quit_although_nothing_can_be_saved()
 

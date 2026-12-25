@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -39,6 +40,9 @@ Event = LevelUp | Died | ZoneEntered
 
 class LogParser:
     def __init__(self, character: str) -> None:
+        self.follow(character)
+
+    def follow(self, character: str) -> None:
         # Without a configured name, level ups and deaths are not followed (never matches)
         name = re.escape(character) if character else r"(?!)"
         self.level_up = re.compile(r"\] : " + name + r" \([^)]*\) is now level (\d+)\s*$")
@@ -96,17 +100,28 @@ class ClipboardWatcher:
         self.settle_s = settle_s
         self._sequence = desktop.clipboard_sequence()
 
-    def poll(self) -> str | None:
-        """The normalised text of an item the player just copied, if any."""
+    def poll(self, wanted: Callable[[str], bool] | None = None) -> str | None:
+        """What the player just copied that concerns the coach, if anything.
+
+        Normally only items, and only while the game is in front. ``wanted`` is passed while the player
+        was asked to copy something else (a build code): then the copy is looked at wherever it was
+        made, and returned only if ``wanted`` accepts it.
+        """
         sequence = self.desktop.clipboard_sequence()
         if sequence == self._sequence:
             return None
         self._sequence = sequence
-        if self.desktop.foreground()[0] not in GAME_WINDOWS:
+        in_game = self.desktop.foreground()[0] in GAME_WINDOWS
+        if not in_game and wanted is None:
             return None
         time.sleep(self.settle_s)
-        text = item_text.clean(self.desktop.read_clipboard())
+        raw = self.desktop.read_clipboard()
         self._sequence = self.desktop.clipboard_sequence()
+        if wanted and wanted(raw):
+            return raw
+        if not in_game:
+            return None
+        text = item_text.clean(raw)
         return text if item_text.is_relevant(text) else None
 
 

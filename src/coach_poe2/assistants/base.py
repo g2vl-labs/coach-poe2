@@ -19,6 +19,7 @@ from ..jobs import JobPopen
 from ..win32 import system_dll_search
 
 TIMEOUT_S = 90.0
+WEB_TIMEOUT_S = 150.0  # looking things up takes longer
 _KEY_PREFIXES = ("ANTHROPIC_", "CLAUDE", "OPENAI_")
 _KEY_NAMES = ("CODEX_API_KEY", "CODEX_ACCESS_TOKEN")
 
@@ -92,9 +93,15 @@ def run(command: Sequence[str], text: str, cwd: str, timeout: float) -> Finished
 
 class Assistant(abc.ABC):
     name: str
+    can_search = False  # whether this assistant can be given web search, and only web search
 
-    def __init__(self, model: str = "") -> None:
+    def __init__(self, model: str = "", web: bool = True) -> None:
         self.model = model
+        self.web = web
+
+    @property
+    def searches(self) -> bool:
+        return self.can_search and self.web
 
     @abc.abstractmethod
     def executable(self) -> str | None:
@@ -103,7 +110,8 @@ class Assistant(abc.ABC):
     def is_installed(self) -> bool:
         return self.executable() is not None
 
-    def ask(self, prompt: str, timeout: float = TIMEOUT_S) -> Answer:
+    def ask(self, prompt: str, timeout: float | None = None) -> Answer:
+        timeout = timeout or (WEB_TIMEOUT_S if self.searches else TIMEOUT_S)
         program = self.executable()
         if not program:
             return Answer(False, strings.ASSISTANT_NOT_FOUND)

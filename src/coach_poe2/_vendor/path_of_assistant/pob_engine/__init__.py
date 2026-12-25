@@ -34,6 +34,8 @@ COMPARE_TIMEOUT_S = 10.0
 EQUIP_TIMEOUT_S = 30.0
 # One calculation per skill of the build
 SKILLS_TIMEOUT_S = 30.0
+# Importing a character loads the tree and calculates every skill
+IMPORT_TIMEOUT_S = 90.0
 # After PoB2 fails to start (e.g. a PoB2 update changed its internals) stop retrying for a while,
 # so every in-game Ctrl+C does not wait on a doomed boot.
 FAILURE_BACKOFF_S = 600.0
@@ -313,6 +315,32 @@ class PobEngine:
         return self._run_item_op(
             build_xml, {"op": "equip", "item": pob_safe_item_text(item_text), "slot": slot}, EQUIP_TIMEOUT_S, "equip"
         )
+
+    def import_character(self, response: str, previous_xml: str = "") -> dict[str, Any] | None:
+        """``{"ok", "xml"}``: the build for the character PoB2 downloaded, made with PoB2's own import.
+
+        ``response`` is the body of GGG's answer as PoB2 saved it. ``previous_xml`` keeps what that
+        answer does not carry (configuration, main skill). Nothing is written to disk.
+        """
+        if not response or not self.available():
+            return None
+        with self._lock:
+            try:
+                self._ensure_started()
+                self._loaded_key = None  # the worker's build is about to be another one
+                result = self._request({"op": "import", "response": response, "previous": previous_xml},
+                                       IMPORT_TIMEOUT_S)
+            except PobEngineError as exc:
+                logger.warning("PoB2 calc engine error: %s", exc)
+                self._kill()
+                self._fail("engine", exc)
+                return None
+            if not result.get("ok"):
+                self._fail("item", result.get("error"))
+                logger.warning("PoB2 could not import the character: %s", self.last_error[:200])
+                return None
+            self.last_error = self.last_error_kind = ""
+            return result
 
     def shutdown(self) -> None:
         with self._lock:

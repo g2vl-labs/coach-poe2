@@ -53,7 +53,7 @@ def test_an_upgrade_is_yes(build):
     assert verdict.rating is Rating.NO  # "Ring1" changes nothing
     best = compare(build, item("Rings"), Ring_2={"CombinedDPS": 1200})[0]
     assert best.rating is Rating.YES
-    assert best.detail[0] == "Palm Test +20%   Toughness +0%"
+    assert best.detail[0] == "Palm Test +20%   Total defence +0%"
 
 
 def test_no_gain_is_no(build):

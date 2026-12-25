@@ -17,10 +17,10 @@ Coach PoE2 es una ventana que aparece sobre Path of Exile 2. Copiás un objeto c
 
 | Cuando | El coach te muestra |
 |---|---|
-| Copiás un objeto con Ctrl+C | **Ponételo**, **Depende** o **No te lo pongas**, y cuánto cambian daño, aguante, vida y resistencias |
-| Subís de nivel | La mejor pasiva cercana de daño y la mejor de defensa |
+| Copiás un objeto con Ctrl+C | **Ponételo**, **Depende** o **No te lo pongas**, y cuánto cambian daño, defensa total estimada, vida y resistencias |
+| Subís de nivel | La mejor pasiva cercana de daño o de defensa: el camino, lo que dice y lo que cambia |
 | Tocás **Precio** | El mercado oficial en tu navegador, filtrado por objetos parecidos |
-| Hacés una pregunta | Una respuesta del asistente, que ve tu equipo, gemas, pasivas y notas |
+| Hacés una pregunta | Una respuesta sobre Path of Exile 2 del asistente, que ve tu equipo, gemas, pasivas y notas y puede buscar información |
 | Morís dos veces en la misma zona | Un consejo del asistente sobre qué ajustar |
 
 Si usás Exiled Exchange 2, también funciona con su tecla de precios: ves los precios en su panel y el consejo del coach al lado.
@@ -41,9 +41,11 @@ Para actualizar, instalá la versión nueva encima: se conservan tu personaje y 
 
 **Elegí el idioma.** El programa arranca en inglés. Tocá **ES** abajo a la derecha de la ventana para pasarlo a español; queda guardado.
 
-**Cargá tu personaje.** Exportá el código desde Path of Building 2, o importá el personaje en [solvedexile](https://app.solvedexile.com/poe2) y tocá **Builds → Copy build code**. Después tocá **Actualizar** en el coach.
+**Cargá tu personaje.** Tocá **Actualizar** en el coach: abre Path of Building 2, o lo trae al frente. Ahí andá a **Import/Export**, elegí tu personaje y tocá **Items and Skills**. El coach lo carga solo. La primera vez, Path of Building te pide autorizarlo con tu cuenta de Path of Exile. Si el coach todavía no sabe el nombre de tu personaje, te pregunta si ese es el tuyo.
 
-Repetilo cuando cambies pasivas o gemas. Si solo cambiaste una pieza de equipo, alcanza con copiarla y tocar **Me lo puse**.
+Sin eso, tocá **Usar un código**: importá el personaje en [solvedexile](https://app.solvedexile.com/poe2), tocá **Builds → Copy build code** y el coach lo toma apenas lo copiás. También sirve un código de Path of Building: copialo y tocá **Actualizar**.
+
+Repetilo cuando subas de nivel o cambies pasivas, gemas o equipo. Para una sola pieza también alcanza con copiarla y tocar **Me lo puse**.
 
 **Movelo a donde te quede cómodo.** Mantené **Alt** y arrastralo desde cualquier parte. La **✕** lo guarda junto al reloj; para cerrarlo, clic derecho en el ícono y **Salir**. Se esconde solo cuando salís del juego.
 
@@ -60,6 +62,8 @@ Es opcional. Si tenés instalado uno de estos programas con tu sesión iniciada,
 
 La conexión con Codex todavía no se probó con una cuenta activa. Si la usás, [contanos cómo te fue](https://github.com/g2vl-labs/coach-poe2/issues).
 
+Claude puede buscar en la web y abrir páginas de [poe2db.tw](https://poe2db.tw), [poe2wiki.net](https://www.poe2wiki.net) y [maxroll.gg](https://maxroll.gg). Claude Code también permite por su cuenta algunos sitios de documentación técnica; el resto está bloqueado. Una respuesta que lo necesita puede tardar hasta un minuto. Codex responde solo con los datos de tu personaje, sin buscar. El asistente solo responde sobre Path of Exile 2 y puede equivocarse: comprobá lo que importe.
+
 Si tenés los dos, elegís cuál usar en los ajustes. No usa claves de API ni te pide contraseñas, y cada consulta cuenta para el límite de tu plan. Sin asistente siguen funcionando la comparación de objetos, las pasivas y el mercado.
 
 ## Ajustes y privacidad
@@ -68,23 +72,24 @@ Todo se guarda en `%APPDATA%\CoachPoE2`:
 
 | Archivo | Contenido |
 |---|---|
-| `settings.json` | Idioma (`en` o `es`), asistente (`auto`, `claude`, `codex` u `off`), liga, personaje y rutas |
-| `notes.md` | Tus notas sobre cómo jugás |
+| `settings.json` | Idioma (`en` o `es`), asistente (`auto`, `claude`, `codex` u `off`), `web_search` (`true` o `false`), liga, personaje y rutas |
+| `notes.md` | Tus notas sobre cómo jugás (el asistente recibe los primeros 4000 caracteres) |
 | `build/actual.xml` | Tu personaje |
 | `coach.log` | Registro para revisar si algo falla |
 
-El coach no tiene servidor ni recopila datos. Cuando interviene el asistente, tu personaje, tus notas y el objeto copiado se envían a su proveedor (Anthropic u OpenAI). Con `"assistant": "off"` no se envía nada.
+El coach no tiene servidor ni recopila datos. Cuando interviene el asistente, tu personaje (nivel, equipo, gemas y pasivas), tu liga, tus notas, la zona actual, lo que pasó en la sesión y tu pregunta o el objeto copiado se envían a su proveedor (Anthropic u OpenAI). Con la búsqueda web activada, las búsquedas de Claude también pasan por Anthropic y puede abrir páginas de los sitios mencionados arriba; se le indica que busque solo con términos del juego. Con `"web_search": false` no busca, y con `"assistant": "off"` no se envía nada.
 
 ## Reglas de Path of Exile 2
 
 El coach sigue la [política de GGG para herramientas de terceros](https://www.pathofexile.com/developer/docs), pero GGG no lo revisó ni lo aprobó. Usalo bajo tu criterio.
 
-- Lee el registro `Client.txt` y lo que copiás dentro del juego, una vez por cada copia.
+- Lee el registro `Client.txt` y lo que copiás dentro del juego, una vez por cada copia. Después de tocar **Actualizar**, mientras espera un código, también mira lo que copiás en otras ventanas hasta que llegue uno o pasen tres minutos.
+- Lee la última respuesta que Path of Building 2 recibió de GGG (`poe_api_response.json`, en su carpeta) para cargar tu personaje. Nunca lee el token de acceso de tu cuenta ni llama a la API de GGG.
 - No accede a la memoria ni modifica archivos del juego.
-- No aprieta teclas ni automatiza acciones.
+- No aprieta teclas ni automatiza acciones, ni en el juego ni en Path of Building.
 - No consulta la API interna del mercado. **Precio** solo abre la página oficial.
 
-Por eso no puede leer tu personaje automáticamente: hay que actualizarlo a mano.
+Por eso no busca tu personaje por su cuenta: lo importás en Path of Building o copiás un código.
 
 ## Límites
 
@@ -96,6 +101,7 @@ Por eso no puede leer tu personaje automáticamente: hay que actualizarlo a mano
 
 - **No aparece:** el juego tiene que estar en pantalla completa en ventana. Probá con un clic en el ícono junto al reloj.
 - **No avisa niveles ni muertes:** revisá `character` y `game_log` en `settings.json`. Las barras de las rutas van dobles: `"D:\\Juegos\\..."`.
+- **No carga lo que importás en Path of Building:** `character` en `settings.json` tiene que ser el nombre de ese personaje.
 - **Sigue el nivel o las muertes de otro:** pudo detectar a alguien de tu grupo; poné tu personaje en `character` y volvé a abrirlo.
 - **El asistente no responde:** abrí su programa en una terminal y comprobá que tu sesión siga activa.
 

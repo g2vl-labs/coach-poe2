@@ -28,11 +28,31 @@ def _decode(code: str) -> bytes:
         raise ValueError(strings.CODE_TOO_BIG)
     if not inflater.eof or inflater.unused_data:
         raise ValueError(strings.CODE_DAMAGED)
+    _check_complete(data)
+    return data
+
+
+def _check_complete(data: bytes | str) -> None:
     try:
         ElementTree.fromstring(data)  # a document whose root is not closed does not parse
     except ElementTree.ParseError as error:
         raise ValueError(strings.CODE_DAMAGED) from error
-    return data
+
+
+def looks_like_code(text: str) -> bool:
+    """Something that could be a build code. Anything else is never looked at further."""
+    return bool(_CODE_RE.fullmatch(text.strip()))
+
+
+def decode_code(code: str) -> str:
+    """The build XML inside a whole, valid code; ValueError otherwise."""
+    if not looks_like_code(code):
+        raise ValueError(strings.NOT_A_CODE)
+    xml = _decode(code.strip()).decode("utf-8")
+    build_xml.level_of(xml)
+    build_xml.class_of(xml)
+    build_xml.allocated_nodes(xml)
+    return xml
 
 
 class BuildStore:
@@ -54,10 +74,11 @@ class BuildStore:
 
     def import_code(self, code: str) -> int:
         """A build code from Path of Building (or solvedexile) becomes the current build. Returns its level."""
-        code = code.strip()
-        if not _CODE_RE.fullmatch(code):
-            raise ValueError(strings.NOT_A_CODE)
-        xml = _decode(code).decode("utf-8")
+        return self.import_xml(decode_code(code))
+
+    def import_xml(self, xml: str) -> int:
+        """A whole build document becomes the current one, if it is the same class. Returns its level."""
+        _check_complete(xml.encode("utf-8"))
         level = build_xml.level_of(xml)
         build_xml.allocated_nodes(xml)
         new_class = build_xml.class_of(xml)

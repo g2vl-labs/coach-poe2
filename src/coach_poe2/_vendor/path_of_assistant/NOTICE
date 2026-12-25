@@ -14,6 +14,8 @@ Changes made for Coach PoE2:
   Building folder.
 - pob_engine/headless.lua: removed the item rating, mod trial and gem catalogue
   functions, and the gem description texts of the skills request.
+- pob_engine: added the character import request, which runs the two functions of
+  Path of Building's Import tab on the character it downloaded.
 - item_parser.py: reduced to the total DPS of a weapon from English item text.
 
 Code adapted from this project outside this folder:
