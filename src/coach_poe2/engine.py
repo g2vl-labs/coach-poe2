@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import enum
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from . import build_xml, item_text, strings
+from . import build_xml, import_check, item_text, strings
 from .build_store import BuildStore
 
 Stats = dict[str, float]
@@ -24,6 +25,7 @@ class Calculator(Protocol):
     """The part of the Path of Building engine that is used here."""
 
     last_error: str
+    last_error_kind: str
 
     def compare_item(self, build_xml: str, item_text: str) -> dict[str, Any] | None: ...
     def skill_details(self, build_xml: str) -> list[dict[str, Any]] | None: ...
@@ -58,6 +60,15 @@ class Verdict:
     slot: str = ""
     score: float = 0.0
     replaced: str = ""
+
+
+@dataclass(frozen=True)
+class Conversion:
+    """The build made from a downloaded character."""
+
+    xml: str
+    stats: Stats  # what PoB2 showed right after its import
+    unread: list[str] = field(default_factory=list)  # what PoB2 could not read, by name
 
 
 @dataclass
@@ -234,12 +245,27 @@ class Analyzer:
             updated = result["xml"]
         self.store.replace(updated, previous=xml)
 
-    def import_character(self, response: str, previous_xml: str = "") -> str:
-        """The build XML for the character Path of Building downloaded."""
+    def import_character(self, response: str, previous_xml: str = "") -> Conversion:
+        """The build for the character Path of Building downloaded.
+
+        ``previous_xml`` keeps what the download does not carry. A result that lost most of the character's
+        gear or skills, or the main skill, is an error; what else Path of Building could not read is in
+        ``unread``.
+        """
         result = self.calculator.import_character(response, previous_xml)
         if not result:
+            if self.calculator.last_error_kind == "outdated":
+                raise RuntimeError(strings.POB_OUTDATED)
             raise RuntimeError(strings.POB_CANNOT_IMPORT.format(reason=self.calculator.last_error[:160]))
-        return result["xml"]
+        xml = result["xml"]
+        character = json.loads(response)["character"]
+        found = import_check.check(character, previous_xml, xml, result.get("names") or [])
+        if found.refused:
+            raise RuntimeError(strings.POB_IMPORT_INCOMPLETE.format(names=import_check.listed(found.unread)))
+        lost_gear = bool(character.get("equipment")) and not build_xml.equipped_items(xml)
+        if lost_gear or (bool(character.get("skills")) and not build_xml.gem_groups(xml)):
+            raise RuntimeError(strings.POB_IMPORT_EMPTY)
+        return Conversion(xml, result.get("stats") or {}, found.unread)
 
     def warm_up(self) -> None:
         """Leave PoB2 loaded so the first copied item is answered at once."""

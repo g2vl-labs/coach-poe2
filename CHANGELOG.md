@@ -3,6 +3,22 @@
 All notable changes to this project are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [SemVer](https://semver.org/).
 
+## [1.2.1] - 2026-12-27
+
+### Fixed
+
+- A build saved by Path of Building was not read: the gear and the gems came out empty, so verdicts lost "Instead of",
+  "you already have it" and the attribute warnings, and the assistant knew nothing about your gear. This happened with
+  a loaded character, and since 1.0.0 after "I equipped it".
+- Loading your character lost the quest rewards, so Life, resistances, Spirit and damage came out lower than in game.
+  This needs Path of Building 0.27 or newer; with an older one the coach asks you to update it.
+- A character loaded with 1.2.0 is loaded again once, and the card says so. It replaces what was loaded, including gear
+  marked as equipped since. A build code loaded from 1.2.1 on is never replaced this way.
+- A loaded character is refused, and the previous build stays, when most of its gear or skills, or its main skill, could
+  not be read. When only a few things are missing, the card names them.
+- With Path of Building 0.28 the weapon's basic attack could be taken for your main skill.
+- The same download that cannot be loaded is reported once, not at every start.
+
 ## [1.2.0] - 2026-12-25
 
 ### Added

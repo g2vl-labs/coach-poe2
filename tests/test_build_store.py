@@ -5,7 +5,7 @@ import zlib
 import pytest
 
 from coach_poe2 import build_xml
-from coach_poe2.build_store import BuildStore, decode_code, looks_like_code
+from coach_poe2.build_store import CONVERTER, BuildStore, decode_code, looks_like_code
 from samples import BUILD_XML
 from samples import build_code as code
 
@@ -89,3 +89,15 @@ def test_a_custom_modifier_goes_into_the_config_in_use():
     assert "<CustomModifierBlock" in block and '10% increased "A" isn\'t &lt;B&gt;' in block
     assert "CustomModifierBlock" not in changed[: changed.index('<ConfigSet id="2"')]
     assert build_xml.with_custom_modifier(BUILD_XML, "x") is None
+
+
+def test_how_the_build_was_made_is_noted(builds):
+    assert builds.stamp() == {}
+    builds.import_xml(BUILD_XML, converted=True)
+    assert builds.stamp() == {"converter": CONVERTER}
+    builds.replace(BUILD_XML)  # equipping something keeps it
+    assert builds.stamp()["converter"] == CONVERTER
+    builds.import_code(code(BUILD_XML))  # a build code is not a converted character, and is marked as such
+    assert builds.stamp() == {"converter": CONVERTER, "source": "code"}
+    builds.mark_failed("abc")
+    assert builds.stamp() == {"converter": CONVERTER, "source": "code", "failed": "abc"}

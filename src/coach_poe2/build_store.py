@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 import re
 import zlib
 from pathlib import Path
 from xml.etree import ElementTree
 
 from . import build_xml, strings
-from .files import write_text
+from .files import read_json, write_text
+
+# Noted with every build. One without the note is from 1.2.0 or before
+CONVERTER = 2
 
 _CODE_RE = re.compile(r"[A-Za-z0-9_\-+/=]{500,400000}")
 _MAX_XML_BYTES = 8_000_000
@@ -59,12 +63,28 @@ class BuildStore:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         self.path = folder / "actual.xml"
+        self.stamp_path = folder / "character.json"
 
     def exists(self) -> bool:
         return self.path.is_file()
 
     def read(self) -> str:
         return self.path.read_text(encoding="utf-8")
+
+    def stamp(self) -> dict:
+        """How the current build was made when it came from a downloaded character, or {}."""
+        stamp = read_json(self.stamp_path)
+        return stamp if isinstance(stamp, dict) else {}
+
+    def write_stamp(self, converted: bool) -> None:
+        """How the current build came to be: ``converted`` from a downloaded character, or a build code the
+        player brought, which no later version may redo."""
+        made = {} if converted else {"source": "code"}
+        write_text(self.stamp_path, json.dumps({"converter": CONVERTER, **made}))
+
+    def mark_failed(self, digest: str) -> None:
+        """Remember the download that could not be loaded. It says nothing about the current build."""
+        write_text(self.stamp_path, json.dumps({**self.stamp(), "failed": digest}))
 
     def replace(self, xml: str, previous: str | None = None) -> None:
         """Save ``xml`` as the current build, keeping a copy of the one it replaces."""
@@ -76,8 +96,11 @@ class BuildStore:
         """A build code from Path of Building (or solvedexile) becomes the current build. Returns its level."""
         return self.import_xml(decode_code(code))
 
-    def import_xml(self, xml: str) -> int:
-        """A whole build document becomes the current one, if it is the same class. Returns its level."""
+    def import_xml(self, xml: str, converted: bool = False) -> int:
+        """A whole build document becomes the current one, if it is the same class. Returns its level.
+
+        ``converted`` when the document was made from a downloaded character.
+        """
         _check_complete(xml.encode("utf-8"))
         level = build_xml.level_of(xml)
         build_xml.allocated_nodes(xml)
@@ -90,4 +113,5 @@ class BuildStore:
                 raise ValueError(strings.OTHER_CLASS.format(new=new_class, old=old_class, path=self.path))
         write_text(self.folder / f"nv{level}.xml", xml)
         self.replace(xml, previous)
+        self.write_stamp(converted)
         return level

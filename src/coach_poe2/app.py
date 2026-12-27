@@ -18,6 +18,7 @@ from . import (
     build_xml,
     conversation,
     detect,
+    import_check,
     item_text,
     launch,
     logbook,
@@ -29,7 +30,7 @@ from . import (
 from ._vendor.path_of_assistant.pob_engine import find_pob2_install, pob_engine
 from .assistants import Selector, Status, create_assistants
 from .build_store import BuildStore, decode_code, looks_like_code
-from .engine import Analyzer, Rating, Verdict
+from .engine import Analyzer, Conversion, Rating, Verdict
 from .files import write_text
 from .pob_character import PROGRAM, RESPONSE_FILE, Character, CharacterWatcher
 from .settings import SettingsStore, instance_suffix
@@ -76,6 +77,13 @@ def tray_class() -> str:
 
 def _plural(count: int) -> str:
     return "s" if count > 1 else ""
+
+
+def _unread_lines(made: Conversion | None) -> list[str]:
+    """What to say about the parts of the character that Path of Building could not read."""
+    if not (made and made.unread):
+        return []
+    return [strings.POB_UNREAD.format(names=import_check.listed(made.unread))]
 
 
 class CoachApp:
@@ -297,9 +305,23 @@ class CoachApp:
             level = max(level, self.parser.highest_level(log))
         self.level, self.pending_points = level, level - base
         self.ui.put(self.refresh_header)
+        if self._convert_again(xml):
+            return
         self.analyzer.warm_up()
         if passives.load_cache(self.store.passives_path, xml) is None:
             self.calculate_passives()
+
+    def _convert_again(self, xml: str) -> bool:
+        """A character loaded by the version that lost the quest rewards is loaded again, once."""
+        wanted = self.store.load().character
+        character = self.characters.current()
+        if not (wanted and character and character.name.casefold() == wanted.casefold()):
+            return False
+        if character.level < build_xml.level_of(xml):
+            return False  # never back to an older character
+        if not import_check.made_by_1_2_0(xml, self.analyzer.store.stamp(), character.response):
+            return False
+        return self.load_character(character, again=True)
 
     def show_no_build(self) -> None:
         self._show_with_problem(strings.NO_BUILD_TITLE, [strings.NO_BUILD_LINE], window.AMBER)
@@ -547,30 +569,41 @@ class CoachApp:
         self._declined.add(character.name.casefold())
         self.show(strings.POB_TITLE, [strings.POB_DECLINED])
 
-    def load_character(self, character: Character) -> None:
+    def load_character(self, character: Character, again: bool = False) -> bool:
+        """Make the build from a downloaded character. ``again`` replaces what an older version made of it."""
         store = self.analyzer.store
         previous = store.read() if store.exists() else ""
+        stamp = store.stamp()
+        made = None
         try:
             if (character.digest, previous) == self._loaded_from:
                 xml = previous
             else:
-                xml = self.analyzer.import_character(character.response, previous)
+                made = self.analyzer.import_character(character.response, previous)
+                xml = made.xml
+            if made and xml == previous:  # this converter makes what is already loaded: do not redo it at every start
+                store.write_stamp(converted=True)
             if xml == previous:  # nothing new: only worth saying to someone who is waiting
                 self._loaded_from = (character.digest, xml)
                 if self.waiting:
                     line = strings.POB_SAME.format(level=build_xml.level_of(xml))
                     self.ui.put(self._stop_waiting)
-                    self.post(strings.UPDATED_TITLE, [line], window.GREEN)
-                return
-            level = store.import_xml(xml)
+                    self.post(strings.UPDATED_TITLE, [line, *_unread_lines(made)], window.GREEN)
+                return False
+            level = store.import_xml(xml, converted=True)
         except Exception as error:
             logger.warning("could not load the character from Path of Building: %s", str(error)[:200])
-            self.post(strings.UPDATE_FAILED, [str(error)[:220]], window.AMBER)
-            return
+            told = stamp.get("failed") == character.digest
+            with contextlib.suppress(OSError):
+                store.mark_failed(character.digest)
+            if self.waiting or not told:  # once per download, unless someone is waiting for it
+                self.post(strings.UPDATE_FAILED, [str(error)[:220]], window.AMBER)
+            return False
         self._loaded_from = (character.digest, xml)
-        self._loaded(level)
+        self._loaded(level, *([strings.POB_RECONVERTED] if again else []), *_unread_lines(made))
+        return True
 
-    def _loaded(self, level: int) -> None:
+    def _loaded(self, level: int, *notes: str) -> None:
         self.level, self.pending_points = max(self.level, level), max(0, self.level - level)
         self.calculate_passives()
 
@@ -578,9 +611,8 @@ class CoachApp:
             self._stop_waiting()
             self.summoned_until = max(self.summoned_until, time.time() + SUMMON_S)
             self.refresh_header()
-            warning = self.stale_warning()
-            lines = [strings.UPDATED_LINE.format(level=level), *([warning] if warning else [])]
-            self.show(strings.UPDATED_TITLE, lines, window.GREEN)
+            extra = [line for line in (*notes, self.stale_warning()) if line]
+            self.show(strings.UPDATED_TITLE, [strings.UPDATED_LINE.format(level=level), *extra], window.GREEN)
 
         self.ui.put(done)
 

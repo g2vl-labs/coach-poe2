@@ -101,8 +101,8 @@ Tree = tuple[dict[int, Node], dict[int, set[int]]]
 # --- the tree -----------------------------------------------------------------
 def tree_file(install: Path, xml: str = "") -> Path:
     """The tree of the version the build uses, or the newest one."""
-    wanted = re.search(r'<Spec [^>]*treeVersion="([\w.]+)"', xml)
-    if wanted and (path := install / "TreeData" / wanted[1] / "tree.lua").is_file():
+    wanted = build_xml.tree_version(xml) if xml else ""
+    if re.fullmatch(r"\w+", wanted) and (path := install / "TreeData" / wanted / "tree.lua").is_file():
         return path
 
     def version(path: Path) -> list[int]:

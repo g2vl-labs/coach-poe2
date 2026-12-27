@@ -75,7 +75,8 @@ def options() -> list[PassiveOption]:
     return [strike, shimmering]
 
 
-def character_response(name: str = "TestMonk", level: int = 43) -> str:
+def character_response(name: str = "TestMonk", level: int = 43, item_ids: list[str] | None = None) -> str:
     """The shape of what Path of Building writes after a download; the content is invented."""
-    character = {"name": name, "level": level, "class": "Monk", "equipment": [], "skills": [], "passives": {}}
+    gear = [{"inventoryId": "Ring", "id": item_id, "typeLine": "Iron Ring"} for item_id in item_ids or []]
+    character = {"name": name, "level": level, "class": "Monk", "equipment": gear, "skills": [], "passives": {}}
     return json.dumps({"character": character})

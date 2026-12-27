@@ -115,6 +115,17 @@ POB_TIMED_OUT_ANY = "Path of Building no descargó ningún personaje en 3 minuto
 POB_CHARACTER = "Path of Building descargó a {name} (nivel {level}). ¿Es tu personaje?"
 POB_DECLINED = "Listo, a ese no lo cargo."
 POB_SAME = "Tu personaje ya está al día (nivel {level})."
+POB_IMPORT_EMPTY = "Path of Building me dio el personaje sin equipo o sin habilidades, así que dejé el que tenías."
+POB_IMPORT_INCOMPLETE = (
+    "PoB no leyó tu habilidad principal o gran parte del personaje, así que dejé el anterior. Falta: {names}."
+)
+POB_UNREAD = "Path of Building no pudo leer: {names}. Los números no lo cuentan."
+POB_AND_MORE = "{names} y {count} más"
+POB_RECONVERTED = (
+    "Volví a leer tu personaje porque la versión anterior perdía recompensas de misiones. Reemplaza lo que había "
+    "cargado, también el equipo que hayas marcado como puesto."
+)
+POB_OUTDATED = "Tu Path of Building es viejo para cargar el personaje. Abrilo para que se actualice e importá otra vez."
 POB_CANNOT_IMPORT = "Path of Building no pudo convertir el personaje: {reason}"
 
 # --- Passives ----------------------------------------------------------------

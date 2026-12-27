@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from coach_poe2 import build_xml, strings
@@ -124,3 +126,40 @@ def test_summary(build):
     assert "Level 40" in summary and "main skill Palm Test, cost 12" in summary
     assert "- Ring 1: Old Loop (Iron Ring): +20 to Intelligence" in summary
     assert "- Palm Test level 9: Support One" in summary
+
+
+class Converts:
+    def __init__(self, xml):
+        self.xml = xml
+
+    def import_character(self, response, previous_xml=""):
+        return {"ok": True, "xml": self.xml}
+
+
+class Outdated:
+    last_error, last_error_kind = "PoB2 0.27 or newer is needed.", "outdated"
+
+    def import_character(self, response, previous_xml=""):
+        return None
+
+
+def test_an_old_path_of_building_is_told_to_update(build):
+    with pytest.raises(RuntimeError, match="too old"):
+        Analyzer(build, Outdated()).import_character("{}")
+
+
+@pytest.mark.parametrize("lost", ["Item", "Skill"])
+def test_a_conversion_that_lost_gear_or_skills_is_refused(build, lost):
+    ring = {"inventoryId": "Ring", "id": "old-loop", "name": "Old Loop", "typeLine": "Iron Ring"}
+    skill = {"typeLine": "Palm Test", "socketedItems": [{"typeLine": "Support One", "support": True}]}
+    response = json.dumps({"character": {"equipment": [ring], "skills": [skill]}})
+    whole = BUILD_XML.replace("Old Loop\n", "Old Loop\nUnique ID: old-loop\n")
+    made = Analyzer(build, Converts(whole)).import_character(response)
+    assert made.unread == []
+    empty = whole.replace('name="Ring 1" itemId="1"', 'name="Ring 1" itemId="0"').replace(
+        'name="Weapon 1 Swap" itemId="2"', 'name="Weapon 1 Swap" itemId="0"'
+    )
+    if lost == "Skill":
+        empty = whole.replace("<Gem ", "<Other ")
+    with pytest.raises(RuntimeError, match="Missing: " + ("Old Loop" if lost == "Item" else "Palm Test")):
+        Analyzer(build, Converts(empty)).import_character(response)

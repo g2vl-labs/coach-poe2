@@ -116,6 +116,17 @@ POB_TIMED_OUT_ANY = "Path of Building didn't download a character in 3 minutes. 
 POB_CHARACTER = "Path of Building downloaded {name} (level {level}). Is it your character?"
 POB_DECLINED = "OK, I'll leave that one alone."
 POB_SAME = "Your character is already up to date (level {level})."
+POB_IMPORT_EMPTY = "Path of Building gave me the character without its gear or skills, so I kept the one you had."
+POB_IMPORT_INCOMPLETE = (
+    "Path of Building couldn't read your main skill or most of your character, so I kept the old one. Missing: {names}."
+)
+POB_UNREAD = "Path of Building couldn't read: {names}. The numbers leave it out."
+POB_AND_MORE = "{names} and {count} more"
+POB_RECONVERTED = (
+    "I read your character again, because the last version missed quest rewards. This replaces what was loaded, "
+    "including gear you marked as equipped since."
+)
+POB_OUTDATED = "Your Path of Building is too old to load a character. Open it so it updates, then import again."
 POB_CANNOT_IMPORT = "Path of Building couldn't convert the character: {reason}"
 
 # --- Passives ----------------------------------------------------------------

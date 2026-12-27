@@ -328,15 +328,15 @@ class PobEngine:
             try:
                 self._ensure_started()
                 self._loaded_key = None  # the worker's build is about to be another one
-                result = self._request({"op": "import", "response": response, "previous": previous_xml},
-                                       IMPORT_TIMEOUT_S)
+                request = {"op": "import", "response": response, "previous": previous_xml}
+                result = self._request(request, IMPORT_TIMEOUT_S)
             except PobEngineError as exc:
                 logger.warning("PoB2 calc engine error: %s", exc)
                 self._kill()
                 self._fail("engine", exc)
                 return None
             if not result.get("ok"):
-                self._fail("item", result.get("error"))
+                self._fail("outdated" if result.get("outdated") else "item", result.get("error"))
                 logger.warning("PoB2 could not import the character: %s", self.last_error[:200])
                 return None
             self.last_error = self.last_error_kind = ""

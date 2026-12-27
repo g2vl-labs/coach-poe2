@@ -1,6 +1,6 @@
 """The overlay against awkward situations, on a desktop nobody sees. It needs no Path of Building.
 
-Run by test_app.py as ``python app_scenario.py <scratch folder> <normal|broken>``.
+Run by test_app.py as ``python app_scenario.py <scratch folder> <mode>``.
 """
 
 import json
@@ -21,6 +21,7 @@ class FakeAnalyzer:
     def __init__(self, store) -> None:
         self.store = store
         self.while_preparing = lambda: None
+        self.fails = False
 
     def compare(self, text, level=0):
         from coach_poe2.engine import Rating, Verdict
@@ -35,8 +36,12 @@ class FakeAnalyzer:
         return "TEST CHARACTER"
 
     def import_character(self, response, previous_xml):
+        from coach_poe2.engine import Conversion
+
         level = json.loads(response)["character"]["level"]
-        return BUILD_XML.replace('level="40"', f'level="{level}"')
+        if self.fails:
+            raise RuntimeError("could not be read")
+        return Conversion(BUILD_XML.replace('level="40"', f'level="{level}"'), {}, ["Test Relic"])
 
 
 def main(scratch: Path, mode: str) -> None:
@@ -66,12 +71,29 @@ def main(scratch: Path, mode: str) -> None:
         store.update()
         builds.replace(BUILD_XML)
         passives.save_cache(store.passives_path, builds.read(), options())
+    if mode in ("upgrade", "code", "fails", "fails_again"):  # as loaded by the version that lost the rewards
+        rewards = "".join(f'<Input name="questAct {n}TestArea" boolean="false"/>' for n in range(1, 6))
+        config = f'<Config><ConfigSet id="1">{rewards}</ConfigSet></Config>'
+        lost = BUILD_XML.replace("</PathOfBuilding2>", config + "</PathOfBuilding2>")
+        lost = lost.replace("Old Loop\n", "Old Loop\nUnique ID: old-loop\n")
+        if mode == "code":  # the same, but brought by the player as a build code
+            builds.import_code(build_code(lost))
+        else:
+            if mode != "fails_again":  # the second start finds the note the first one left
+                builds.stamp_path.unlink(missing_ok=True)
+            builds.replace(lost)
+        store.update(character="TestMonk")
+        (scratch / "pob").mkdir(exist_ok=True)
+        written = scratch / "pob" / "poe_api_response.json"
+        written.write_text(character_response("TestMonk", 40, item_ids=["old-loop"]), encoding="utf-8")
+        os.utime(written, (time.time() - 100,) * 2)  # older than the build: not news on its own
     logbook.open_log(store.log_path)
 
     desktop, assistant, analyzer = FakeDesktop(), FakeAssistant(), FakeAnalyzer(builds)
     desktop.pob = scratch / "pob"  # its program appears later
-    desktop.pob.mkdir()
+    desktop.pob.mkdir(exist_ok=True)
     response = desktop.pob / "poe_api_response.json"
+    analyzer.fails = mode.startswith("fails")
     coach = app.CoachApp(
         store,
         desktop=desktop,
@@ -278,6 +300,34 @@ def main(scratch: Path, mode: str) -> None:
         assert not coach._alive()
         assert not win32gui.FindWindow(app.tray_class(), None)
         assert "closed by the player" in logged()
+
+    if mode == "upgrade":
+        wait(lambda: title() == strings.UPDATED_TITLE)
+        assert strings.POB_RECONVERTED in body()
+        assert strings.POB_UNREAD.format(names="Test Relic") in body()
+        assert builds.stamp() == {"converter": 2}
+        assert "questAct" not in builds.read()
+        coach.show("quiet", [])
+        settle()
+        assert title() == "quiet"  # once
+        return
+
+    if mode == "code":
+        coach.show("quiet", [])
+        wait(lambda: coach.tasks.empty() and not coach.calculating)
+        settle()
+        assert title() == "quiet" and "questAct" in builds.read()  # the player's build stays as brought
+        return
+
+    if mode.startswith("fails"):
+        if mode == "fails":
+            wait(lambda: title() == strings.UPDATE_FAILED)
+        coach.show("quiet", [])
+        written.write_text(written.read_text(encoding="utf-8"), encoding="utf-8")  # the watcher takes it too
+        settle()
+        assert title() == "quiet" and "questAct" in builds.read()  # once per download
+        assert logged().count("could not load the character") >= (2 if mode == "fails" else 1)
+        return
 
     if mode == "broken":
         assert strings.SETTINGS_UNREADABLE in body()

@@ -370,33 +370,61 @@ local function mainSkillName(build)
 	end
 end
 
--- The best supported group holding the skill that was the main one, or else the one doing the most damage
+-- The best supported group holding the skill that was the main one, or else the one doing the most damage.
+-- The weapon's basic attack, a group PoB2 adds on its own, is only for a character with nothing else.
 local function chooseMainGroup(build, wanted)
 	local best, bestScore
 	for index, group in ipairs(build.skillsTab.socketGroupList) do
 		for _, gem in ipairs(group.gemList) do
-			if wanted and group.enabled and activeSkillName(gem) == wanted
+			if wanted and group.enabled and group.source ~= "Default Attack" and activeSkillName(gem) == wanted
 				and (not bestScore or #group.gemList > bestScore) then
 				best, bestScore = index, #group.gemList
 			end
 		end
 	end
 	if best then return best end
+	local basic
 	for index, group in ipairs(build.skillsTab.socketGroupList) do
 		if group.enabled then
 			build.mainSocketGroup = index
 			wipeGlobalCache()
 			local ok, output = pcall(function() return (select(2, build.calcsTab.calcs.getMiscCalculator(build))) end)
 			local dps = ok and type(output) == "table" and output.CombinedDPS or 0
-			if not bestScore or dps > bestScore then best, bestScore = index, dps end
+			if group.source == "Default Attack" then
+				if dps > 0 then basic = basic or index end
+			elseif not bestScore or dps > bestScore then
+				best, bestScore = index, dps
+			end
 		end
 	end
-	return best or 1
+	return (not bestScore or bestScore <= 0) and basic or best or 1
+end
+
+-- Every name of the gems that came in, so the caller can tell which ones were left out
+local function gemNames(build)
+	local names = { }
+	local function add(name)
+		if name and name ~= "" then
+			names[#names + 1] = name
+		end
+	end
+	for _, group in ipairs(build.skillsTab.socketGroupList) do
+		for _, gem in ipairs(group.gemList) do
+			add(gem.nameSpec)
+			if gem.gemData then
+				add(gem.gemData.name)
+				add(gem.gemData.baseTypeName)
+			end
+		end
+	end
+	return names
 end
 
 -- argText is JSON: { response = "<GGG's answer>", previous = "<build XML, or empty>" }.
 -- The same two functions PoB2's Import tab runs, on top of the previous build as when the player
 -- imports again: that keeps its configuration and main skill. Nothing is written to disk.
+-- The quest rewards come in with the passives, where PoB2 has them since 0.27: an older one, which
+-- has them in its configuration, would leave them all out.
 function poa_import(argText)
 	local args = json.decode(argText)
 	local response = type(args) == "table" and json.decode(args.response or "")
@@ -404,6 +432,9 @@ function poa_import(argText)
 	if type(char) ~= "table" or type(char.passives) ~= "table" or type(char.equipment) ~= "table"
 		or type(char.skills) ~= "table" then
 		return json.encode({ ok = false, error = "That is not a character." })
+	end
+	if data.questRewards then
+		return json.encode({ ok = false, outdated = true, error = "PoB2 0.27 or newer is needed." })
 	end
 	local previous = currentBuild()
 	if previous then
@@ -429,5 +460,10 @@ function poa_import(argText)
 	if type(xmlText) ~= "string" or xmlText == "" then
 		return json.encode({ ok = false, error = "PoB2 could not save the build." })
 	end
-	return json.encode({ ok = true, xml = xmlText })
+	return json.encode({
+		ok = true,
+		xml = xmlText,
+		names = gemNames(build),
+		stats = pickStats(build.calcsTab.mainOutput),
+	})
 end

@@ -7,8 +7,7 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize("mode", ["normal", "broken"])
-def test_overlay(tmp_path, mode):
+def run(tmp_path, mode):
     scenario = Path(__file__).with_name("app_scenario.py")
     finished = subprocess.run(
         [sys.executable, "-X", "utf8", str(scenario), str(tmp_path), mode],
@@ -21,3 +20,13 @@ def test_overlay(tmp_path, mode):
     )
     assert finished.returncode == 0, finished.stdout + finished.stderr
     assert "scenario ok" in finished.stdout
+
+
+@pytest.mark.parametrize("mode", ["normal", "broken", "upgrade", "code"])
+def test_overlay(tmp_path, mode):
+    run(tmp_path, mode)
+
+
+def test_a_reload_that_fails_is_reported_once(tmp_path):
+    run(tmp_path, "fails")
+    run(tmp_path, "fails_again")

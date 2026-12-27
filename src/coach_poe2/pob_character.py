@@ -59,6 +59,16 @@ class CharacterWatcher:
             return None
         return status.st_mtime_ns, status.st_size
 
+    def current(self) -> Character | None:
+        """The character in the file now, new or not."""
+        if (stamp := self._stamp()) is None or stamp[1] > _MAX_BYTES:
+            return None
+        try:
+            response = self.path.read_text(encoding="utf-8")  # type: ignore[union-attr]
+            return _character(json.loads(response), response)
+        except (OSError, ValueError, RecursionError):
+            return None
+
     def poll(self) -> Character | None:
         stamp = self._stamp()
         if stamp is None or stamp == self._seen or stamp[1] > _MAX_BYTES:
